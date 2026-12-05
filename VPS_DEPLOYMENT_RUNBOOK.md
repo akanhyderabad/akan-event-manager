@@ -473,3 +473,31 @@ For a code rollback, restore the public `current` link to
 Preserve the shared live database and all orders. The clearer saved catalog
 names remain compatible with the prior code; do not restore a database backup
 as a routine code rollback.
+
+
+## 15) Show current ticket prices only (5 December 2026)
+
+Source `ca1c7ab37c67ecdffa83538a3a3c4813fde83ffc` removes the public
+"View ticket prices by release" comparison, its component and its unused styles.
+The page displays current ticket and table prices; it no longer renders the
+Phase 1 and Phase 2 comparison. Admin phase configuration, catalog APIs,
+checkout prices and the original downloadable guest-guide PDF are unchanged.
+
+Only the public service was deployed, to
+`/home/events.akanhyd.com/public-app/releases/nye-20261205-current-prices-ca1c7ab`.
+The previous public release is `nye-20261205-standing-2070ba9`. The dashboard
+remains on that standing-label release. No database, campaign or environment
+setting was changed; the existing Linux dependencies and public asset prefix
+were preserved.
+
+TypeScript and targeted ESLint passed locally and on the server, and the public
+production build passed. Normal-TLS checks verified the homepage, ticket catalog,
+New Year page and all 11 referenced public assets. The rendered page text and
+browser both confirmed the comparison was absent, current prices were unchanged
+and sales remained open in live mode. No order, payment or notification was
+submitted. Operational records are in
+`/root/akan-nye-backups/20261205-current-prices-ca1c7ab/release.json` and `build.log`.
+
+Rollback requires only restoring the public `current` link to the previous
+standing-label release and restarting `events-public.service`. Preserve the
+dashboard, shared database and all bookings.
