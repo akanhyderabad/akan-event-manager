@@ -15,7 +15,7 @@ export const GUEST_PRICING_PRICES: Record<string, Record<string, number>> = {
 export const GUEST_PRICING_INCLUSIONS = `All listed ticket and table prices include taxes.
 
 PACKAGE GUIDE
-Fan Pit and Standing tickets: IMFL beverage package.
+Fan Pit Standing and General Standing tickets: standing only, with no seating or tables. IMFL beverage package.
 Sofa Lounge S1–S3: 10 guests per sofa; Gold beverage package.
 A Tables A1–A18: 8 guests and 4 chairs per table; Gold beverage package.
 B Tables B1–B16: 6 guests and 3 chairs per table; Silver beverage package.

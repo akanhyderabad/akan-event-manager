@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TicketCatalog, TicketReceipt } from '@/lib/ticket-sales';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
-import { guideForProduct, type BeveragePackageId } from '@/lib/nye-guest-guide';
+import { guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
 import { BeverageGuide, guestGuidePath, PackageInfo, TicketPriceGuide, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
 
 type Checkout = { token: string; orderId: string; keyId: string; amount: number; currency: string; mode: string; expiresAt: number; status: string };
@@ -251,7 +251,8 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
         <div className="nye-guide-links"><a href="#beverages">Compare beverage packages ↓</a><a href="#venue">Explore the venue ↓</a><a href={guestGuidePath} download>Download the guest guide PDF ↓</a></div>
         {catalog.taxMode === 'inclusive' && <p className="nye-tax-note">All prices include taxes.</p>}
         {(['ticket', 'table'] as const).map(kind => <div className="nye-preview-group" key={kind}>
-          <h3>{kind === 'ticket' ? 'Fan Pit & Standing' : 'Tables & Sofa Lounge'}</h3>
+          <h3>{kind === 'ticket' ? 'Standing Tickets · Fan Pit & General' : 'Tables & Sofa Lounge'}</h3>
+          {kind === 'ticket' && <p className="nye-standing-note">{standingAreaNote}</p>}
           <div className="nye-preview-grid">{catalog.products.filter(p => p.kind === kind).map(p => <article className="nye-product" key={p.id}>
             <div className="nye-product-top"><span>{p.tier}</span>{p.available === 0 && <span>Sold out</span>}</div>
             <h4>{p.name}</h4><p>{p.pax} {p.pax === 1 ? 'guest' : 'guests'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</p>
@@ -264,7 +265,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
         </div>)}
       </section>
       <section id="beverages" className="nye-guide-section nye-beverages" aria-labelledby="nye-beverage-title">
-        <div className="nye-section-heading"><p className="nye-kicker">Your NYE experience</p><h2 id="nye-beverage-title">Beverage packages.</h2><p>IMFL with Fan Pit and Standing, Gold with A Tables and the Sofa Lounge, and Silver with B and C Tables. Explore the brand selections below.</p></div>
+        <div className="nye-section-heading"><p className="nye-kicker">Your NYE experience</p><h2 id="nye-beverage-title">Beverage packages.</h2><p>IMFL with Fan Pit Standing and General Standing, Gold with A Tables and the Sofa Lounge, and Silver with B and C Tables. Explore the brand selections below.</p></div>
         <BeverageGuide />
       </section>
       <VenueGuide />
@@ -298,7 +299,8 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
             {error && <p className="nye-alert" role="alert">{error}</p>}
             {!catalog.salesOpen && <p className="nye-alert">Bookings are not open yet. Prices and package details may change before sales open.</p>}
             {step === 'tickets' ? <>
-              <div className="nye-category-switch" aria-label="Choose an experience">{(['ticket', 'table'] as const).map(kind => <button key={kind} type="button" aria-pressed={category === kind} onClick={() => setCategory(kind)}>{kind === 'ticket' ? 'Tickets' : 'Tables & Sofa Lounge'}{selection.some(p => p.kind === kind) ? ` (${selection.filter(p => p.kind === kind).reduce((n, p) => n + quantities[p.id], 0)})` : ''}</button>)}</div>
+              <div className="nye-category-switch" aria-label="Choose an experience">{(['ticket', 'table'] as const).map(kind => <button key={kind} type="button" aria-pressed={category === kind} onClick={() => setCategory(kind)}>{kind === 'ticket' ? 'Standing tickets' : 'Tables & Sofa Lounge'}{selection.some(p => p.kind === kind) ? ` (${selection.filter(p => p.kind === kind).reduce((n, p) => n + quantities[p.id], 0)})` : ''}</button>)}</div>
+              {category === 'ticket' && <p className="nye-standing-note">{standingAreaNote}</p>}
               <div className="nye-ticket-list">{catalog.products.filter(p => p.kind === category).map(p => {
                 const quantity = quantities[p.id] || 0;
                 return <article key={p.id} className={`nye-ticket-row${quantity ? ' selected' : ''}`}><div className="nye-ticket-info"><small>{p.tier}{p.available > 0 && p.available <= 5 ? ` · ${p.available} left` : ''}</small><h4>{p.name}</h4><p>{p.pax} {p.pax === 1 ? 'guest' : 'guests'} per {p.kind === 'ticket' ? 'ticket' : 'package'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</p><PackageInfo productId={p.id} /><strong>{money(p.pricePaise)}</strong>{quantity > p.available && <p className="nye-ticket-warning">Only {p.available} available. Reduce this quantity.</p>}</div>
