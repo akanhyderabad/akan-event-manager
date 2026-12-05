@@ -114,7 +114,9 @@ export function publicSaleCatalog() {
     mode: gateway.mode,
     products: c.products.map(p => {
       const t = p.tiers.find(t => t.id === (p.kind === 'table' ? 'fixed' : c.activeTier))!;
-      return { id: p.id, name: p.name, kind: p.kind, pax: p.pax, chairs: p.chairs, tierId: t.id, tier: t.label, pricePaise: t.pricePaise, available: Math.max(0, t.capacity - (used[`${p.id}/${t.id}`] || 0)) };
+      return { id: p.id, name: p.name, kind: p.kind, pax: p.pax, chairs: p.chairs, tierId: t.id, tier: t.label, pricePaise: t.pricePaise,
+        pricePhases: p.tiers.map(band => ({ id: band.id, label: band.label, pricePaise: band.pricePaise })),
+        available: Math.max(0, t.capacity - (used[`${p.id}/${t.id}`] || 0)) };
     }),
   };
 }

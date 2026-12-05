@@ -1,6 +1,6 @@
 # VPS Deployment Runbook — events.akanhyd.com (recorded topology)
 
-For the pending New Year ticketing release, follow the additional setup and
+For the New Year ticketing release, follow the additional setup and
 rollback notes in [NEW_YEAR_TICKETING.md](NEW_YEAR_TICKETING.md). Deploy both apps
 with sales closed, back up SQLite before the additive migration, and verify
 Razorpay capture/webhook delivery before opening sales. Code rollback must not
@@ -220,3 +220,70 @@ build. Check its inactive status when closing the release.
 THREEORY 29 November description was updated through the existing admin editor:
 entry 20:30 IST, performance 21:00 IST, as confirmed by the owner. The schedule
 start remains 21:00; no ticket, payment or notification settings were changed.
+
+
+## 11) New Year ticketing release — 5 December 2026
+
+Both event applications were deployed from source commit
+`342f9fcea2c8220158961909be548fd7d13c1efb`, layered onto the existing server
+releases so server-specific source, dependency lockfiles and environment values
+were preserved. The running release directories are:
+
+| Application | Active release | Pre-release rollback target |
+|---|---|---|
+| Public | `/home/events.akanhyd.com/public-app/releases/nye-20261205-342f9fc` | `/home/events.akanhyd.com/public-app/releases/seo-20261128-final` |
+| Dashboard | `/home/events.akanhyd.com/app/releases/nye-20261205-342f9fc` | `/home/events.akanhyd.com/app/releases/20261028-b29b9c6` |
+
+The corresponding `current` symlinks point to these new releases. The dashboard
+was activated before the public app. Existing systemd services, loopback ports,
+OpenLiteSpeed routing and public `ASSET_PREFIX=/_publicapp` were retained. The
+unrelated corporate application was not changed.
+
+Consistent private SQLite backups, including a fresh pre-activation backup, and
+release records are retained under
+`/root/akan-nye-backups/20261205-342f9fc`. Backup integrity checks passed. On a
+private database copy, the additive ticketing migration was applied twice;
+hashes of every pre-existing table's row contents remained unchanged. Builds
+and preview checks used isolated data. The active dashboard's `data` is linked
+to the existing absolute `/home/events.akanhyd.com/shared/data` directory.
+Production customer records and existing payment, messaging and signing settings
+were preserved; disposable preview configuration was not copied into production.
+
+Both production builds and 21 ticketing/checkout regression tests passed on the
+server. The server release record timestamps deployment at
+`2026-12-05T14:20:37+05:30` (IST). Final checks confirmed both event services active,
+temporary preview services inactive and loopback preview ports 3203/3202 closed.
+The live database quick check returned `ok`; the hash of all existing config-table
+rows was unchanged, and the New Year order count was zero. The public catalog
+returned HTTP 200 over HTTPS with normal TLS verification. Live browser
+verification confirmed the New Year promotion page and its booking panel. This
+release did not execute a live payment or verify Razorpay capture/webhook delivery
+with a real transaction. Independent external HTTPS checks also passed: homepage
+and New Year page returned 200 with the banner, title and canonical URL; the live
+catalog exposed eight products with sales closed; all 13 unique JS/CSS/image
+assets returned 200; sitemap and the Christmas event page returned 200. Admin
+pages redirected to login and the staff API rejected unauthenticated access with
+401.
+
+An independent external HTTPS check also passed for the homepage banner, New Year
+page, catalog, all 13 unique page assets, sitemap and an existing Christmas event
+page. Unauthenticated staff-page access redirected to login and the staff API
+returned 401. Post-verification service logs contained no matched application
+errors. The private release record includes source hashes and these results.
+
+The live campaign is published with **sales closed** (`published: true`,
+`salesOpen: false`, revision 2). The public page and homepage banner are visible;
+checkout remains blocked on the server. Before opening sales, complete or confirm
+the linked live event dated 31 December, end time, final prices and tax treatment,
+package inclusions, entry/age terms, cancellation policy and support phone.
+Verify matching live Razorpay settings, automatic capture and signed
+`payment.captured` webhook delivery. Do not change shared Razorpay settings merely
+to remove a preview label or copy test settings into the live database.
+
+For code rollback, atomically restore each `current` symlink to the respective
+pre-release target above and restart only the corresponding event service.
+Keep shared data and configuration in place; never restore a pre-release database
+as part of routine code rollback. While no New Year payments exist, the added
+tables can remain alongside the older code. Once checkout or payments begin,
+reconcile outstanding orders and preserve the new webhook fulfilment handler
+before rolling back dashboard code.

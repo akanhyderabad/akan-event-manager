@@ -1,16 +1,21 @@
 # New Year paid ticketing
 
-Promotes **NYE Revelry / Ram Miriyala Live, 31 December 2026 at 9 PM IST**,
-welcoming 2027, with **full payment at booking**. This change is local; it does
-not deploy or open production sales.
+Promotes **NYE Revelry / Ram Miryala Live, 31 December 2026 at 9 PM IST**,
+welcoming 2027, with **full payment at booking** when sales open. Deployed on
+**5 December 2026**: the promotion page and homepage banner are live at
+[events.akanhyd.com/new-year-2026](https://events.akanhyd.com/new-year-2026),
+while ticket sales remain closed (`published: true`, `salesOpen: false`,
+campaign revision 2). See the release record in
+[VPS_DEPLOYMENT_RUNBOOK.md](VPS_DEPLOYMENT_RUNBOOK.md#11-new-year-ticketing-release--5-december-2026).
 
 ## Setup and operation
 
 - Public: `/new-year-2026`, plus a homepage banner when published.
 - Staff: Events → **New Year Ticket Sales**, `/admin/ticket-sales`.
 - Payments: existing Settings → Razorpay. Secret keys stay on the dashboard.
-- Default state: unpublished, sales closed. Select the live 31 December event,
-  confirm prices, tax treatment/rate, inclusions, entry/age terms, cancellation
+- Default state: unpublished, sales closed. The guest pricing PDF confirms
+  tax-inclusive prices and the beverage packages below. Select the live
+  31 December event and confirm final prices, entry/age terms, cancellation
   policy, support phone and end time before opening sales.
 
 Initial draft rates/inventory came from the **main Ram Miryala sheet**, read on
@@ -24,7 +29,7 @@ Initial draft rates/inventory came from the **main Ram Miryala sheet**, read on
 | Standing Stag | ₹3,999 | ₹4,999 | ₹5,999 | 20 / 64 / 76 | 1 |
 | Standing Couple | ₹6,999 | ₹8,999 | ₹9,999 | 10 / 48 / 62 | 2 |
 | A Table | ₹99,000 fixed | — | — | 18 | 8 (4 chairs) |
-| A Sofa | ₹1,19,000 fixed | — | — | 3 | 10 |
+| Sofa Lounge | ₹1,19,000 fixed | — | — | 3 | 10 |
 | B Table | ₹69,000 fixed | — | — | 16 | 6 (3 chairs) |
 | C Table | ₹39,000 fixed | — | — | 20 | 4 (2 chairs) |
 
@@ -32,6 +37,72 @@ Initial total capacity: **950 guests**. Staff change the active ticket phase
 manually. Table prices are independent of phases. Sold-out bands never silently
 advance to a more expensive price. Prices and inventory are editable in admin;
 paid orders retain their original amounts, categories, inclusions and terms.
+
+## Guest pricing and layout update — 5 December 2026
+
+The owner-supplied `AKAN-NYE-Guest-Pricing-and-Layout.pdf` confirms that all
+prices in the table above include taxes; no additional tax is added at checkout.
+It corrects the artist spelling to **Ram Miryala** and identifies these areas:
+
+| Area | Locations | Guests/package | Chairs/package | Beverage package |
+|---|---|---:|---:|---|
+| Sofa Lounge | S1–S3 | 10 | Not specified | Gold |
+| A Table | A1–A18 | 8 | 4 | Gold |
+| B Table | B1–B16 | 6 | 3 | Silver |
+| C Table | C1–C20 | 4 | 2 | Silver |
+| Fan Pit / Standing | Respective floor-plan areas | 1 stag / 2 couple | Not specified | IMFL |
+
+IMFL lists Black Dog or 100 Pipers, Smirnoff, Greater Than and Sula Red & White.
+Gold lists J.W. Black Label or Chivas Regal 12 Years, Absolut, Bombay Sapphire,
+and J.C Red & White or A.G Red & White. Silver lists Ballantine's Finest, Red
+Label or Jameson, Absolut, Beefeater, and the same wine options as Gold.
+All packages list Bacardi White Rum / Dark Rum, Rice Lager, Cider, Witbier,
+cocktails, mocktails and aerated drinks. Service includes any two whiskies,
+one vodka and one wine brand from the listed options, subject to availability;
+the standard pour is 30 ml. Breezer, shots, Red Bull, ginger ale and tonic water
+are excluded. The document does not establish unlimited service, food
+inclusions, an end time, age restrictions or a cancellation policy.
+
+New campaign defaults include these details. Existing saved campaigns are
+**not overwritten on startup**. After reviewing the saved campaign, apply the
+explicit maintenance command from the deployed dashboard directory:
+
+```sh
+node scripts/update-ticket-guest-details.cjs --db /home/events.akanhyd.com/shared/data/eventcover.db
+```
+
+The default command is read-only: it reports proposed fields and any differences
+between saved prices and the PDF. Review that output first. The following apply
+example uses revision 2; replace it with the exact revision from the reviewed
+output, and supply the actual operator identity:
+
+```sh
+node scripts/update-ticket-guest-details.cjs --db /home/events.akanhyd.com/shared/data/eventcover.db --apply --expected-revision 2 --actor 'deployment:guest-pricing-review' --backup-dir /root/akan-nye-backups/guest-details-20261205
+```
+
+Apply refuses open sales, a stale revision or mismatching prices. It preserves
+the linked event, publication/sales flags, staff terms, cancellation policy,
+end time, support phone, tax percentage, inventory and every saved price.
+Only the artist spelling (including that spelling within the introduction),
+Sofa Lounge display name, tax treatment and reviewed inclusions change. A private
+0600 config backup is written outside the application before the existing
+`saveSaleConfig` validation/audit path updates the campaign and increments its
+revision. Global settings and existing order lines, amounts and snapshots are
+hash-checked inside the transaction and must remain unchanged. Repeating an
+already-applied update is a no-op. Never restore the full production database to
+undo this content update.
+
+The public catalog now includes every product's saved `pricePhases` (phase ID,
+label and paise price), including fixed-price tables. Only the admin-selected
+active phase determines the payable checkout price. New bookings snapshot the
+reviewed inclusions; existing bookings retain the terms and amounts captured
+when they were created.
+
+Verification: `node --test scripts/ticket-sales.test.cjs scripts/ticket-guest-details.test.cjs`
+uses disposable SQLite and synthetic data. Coverage includes tax-inclusive
+checkout totals, phase prices, read-only dry runs, explicit persisted updates,
+private backups, revision/price/open-sales guards and unchanged existing order
+snapshots and global settings.
 
 ## Customer purchase flow
 

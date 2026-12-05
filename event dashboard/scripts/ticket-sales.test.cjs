@@ -65,6 +65,38 @@ test('server totals use price snapshots, full payment, explicit paise tax and no
   assert.equal(JSON.parse(o.snapshot_json).taxPercent, 18);
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'wallets'").get().n, 0);
 });
+test('guest PDF prices are tax inclusive and new bookings snapshot the reviewed beverage guide', t => {
+  const f = fixture(t); const review = f.load('lib/ticket-sales-guest-details.ts');
+  const c = review.reviewedGuestPricingConfig(f.sales.saleConfig()); c.taxPercent = 18;
+  f.sales.saveSaleConfig(c, 'test');
+  const o = f.pending(f.input([{ productId: 'a-sofa', quantity: 1 }, { productId: 'standing-couple', quantity: 2 }]));
+  assert.equal(o.total_paise, (119000 + 2 * 6999) * 100);
+  assert.equal(o.tax_paise, 0);
+  assert.equal(JSON.parse(o.snapshot_json).taxMode, 'inclusive');
+  assert.equal(JSON.parse(o.snapshot_json).inclusions, review.GUEST_PRICING_INCLUSIONS);
+  assert.equal(JSON.parse(o.snapshot_json).artist, 'Ram Miryala Live');
+  assert.equal(JSON.parse(o.lines_json)[0].name, 'Sofa Lounge');
+  const snapshot = o.snapshot_json, lines = o.lines_json;
+  const changed = f.sales.saleConfig(); changed.inclusions = 'Later staff update'; changed.products[5].name = 'Later sofa name';
+  f.sales.saveSaleConfig(changed, 'test');
+  assert.equal(f.sales.saleOrder(o.id).snapshot_json, snapshot);
+  assert.equal(f.sales.saleOrder(o.id).lines_json, lines);
+});
+test('public catalog exposes all saved price phases while the active phase alone determines checkout', t => {
+  const f = fixture(t); const c = f.sales.saleConfig();
+  c.activeTier = 'phase1'; c.products[0].tiers[2].pricePaise = 750000;
+  f.sales.saveSaleConfig(c, 'test');
+  const catalog = f.sales.publicSaleCatalog();
+  const stag = catalog.products.find(p => p.id === 'fan-stag');
+  assert.equal(stag.pricePaise, 599900);
+  assert.deepEqual(stag.pricePhases, [
+    { id: 'early', label: 'Early bird', pricePaise: 499900 },
+    { id: 'phase1', label: 'Phase 1', pricePaise: 599900 },
+    { id: 'phase2', label: 'Phase 2', pricePaise: 750000 },
+  ]);
+  assert.deepEqual(catalog.products.find(p => p.id === 'a-sofa').pricePhases, [{ id: 'fixed', label: 'Table package', pricePaise: 11900000 }]);
+  assert.equal(f.pending().total_paise, 599900);
+});
 test('rejects stale quotes, duplicates, invalid quantities, closed sales and unconfirmed terms', t => {
   const f = fixture(t);
   for (const quantity of [-1, 0, 1.2, 11, '1']) assert.throws(() => f.sales.reserveSale(f.input([{ productId: 'fan-stag', quantity }])));

@@ -1,3 +1,5 @@
+import { GUEST_PRICING_ARTIST, GUEST_PRICING_INCLUSIONS } from './ticket-sales-guest-details';
+
 export type SaleTier = { id: string; label: string; pricePaise: number; capacity: number };
 export type SaleProduct = { id: string; name: string; kind: 'ticket' | 'table'; pax: number; chairs: number | null; tiers: SaleTier[] };
 export type SaleConfig = {
@@ -19,7 +21,8 @@ export type SaleOrder = {
   refund_json: string | null;
 };
 
-// Draft inventory from the main Ram Miryala sheet, read 5 December 2026.
+// Inventory from the main Ram Miryala sheet, read 5 December 2026; unchanged prices
+// and guest-facing details confirmed by AKAN-NYE-Guest-Pricing-and-Layout.pdf.
 // These are package prices, not redeemable wallet credits.
 export function defaultSaleConfig(): SaleConfig {
   const phased = (id: string, name: string, pax: number, prices: number[], capacities: number[]): SaleProduct => ({
@@ -30,16 +33,16 @@ export function defaultSaleConfig(): SaleConfig {
     id, name, pax, chairs, kind: 'table', tiers: [{ id: 'fixed', label: 'Table package', pricePaise: price * 100, capacity }],
   });
   return {
-    revision: 1, published: false, salesOpen: false, eventId: '', title: 'NYE Revelry', artist: 'Ram Miriyala Live',
+    revision: 1, published: false, salesOpen: false, eventId: '', title: 'NYE Revelry', artist: GUEST_PRICING_ARTIST,
     startsAt: '2026-12-31T21:00:00+05:30', endsAt: '', venue: 'AKAN · Opp Durgam Cheruvu, Hyderabad',
-    description: 'One stage. One unforgettable countdown. Welcome 2027 with Ram Miriyala at AKAN.',
-    inclusions: '', cancellationPolicy: '', terms: '', taxMode: 'unconfirmed', taxPercent: 0, activeTier: 'early', supportPhone: '',
+    description: 'One stage. One unforgettable countdown. Welcome 2027 with Ram Miryala at AKAN.',
+    inclusions: GUEST_PRICING_INCLUSIONS, cancellationPolicy: '', terms: '', taxMode: 'inclusive', taxPercent: 0, activeTier: 'early', supportPhone: '',
     products: [
       phased('fan-stag', 'Fan Pit · Stag', 1, [4999, 5999, 6999], [10, 32, 38]),
       phased('fan-couple', 'Fan Pit · Couple', 2, [8999, 9999, 11999], [10, 24, 26]),
       phased('standing-stag', 'Standing · Stag', 1, [3999, 4999, 5999], [20, 64, 76]),
       phased('standing-couple', 'Standing · Couple', 2, [6999, 8999, 9999], [10, 48, 62]),
-      table('a-table', 'A Table', 8, 4, 99000, 18), table('a-sofa', 'A Sofa', 10, null, 119000, 3),
+      table('a-table', 'A Table', 8, 4, 99000, 18), table('a-sofa', 'Sofa Lounge', 10, null, 119000, 3),
       table('b-table', 'B Table', 6, 3, 69000, 16), table('c-table', 'C Table', 4, 2, 39000, 20),
     ],
   };
