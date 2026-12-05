@@ -273,7 +273,7 @@ errors. The private release record includes source hashes and these results.
 
 At that release, the campaign was published with **sales closed** (`published: true`,
 `salesOpen: false`, revision 2). The public page and homepage banner became visible;
-checkout remains blocked on the server. Before opening sales, complete or confirm
+checkout was blocked on the server. Before opening sales, complete or confirm
 the linked live event dated 31 December, end time, final prices and tax treatment,
 package inclusions, entry/age terms, cancellation policy and support phone.
 Verify matching live Razorpay settings, automatic capture and signed
@@ -298,9 +298,9 @@ staged over the first New Year release, preserving existing server source,
 lockfiles and environment values.
 
 Both guide releases were activated and healthy at **14:56:11 IST on
-5 December 2026** (`2026-12-05T14:56:11+05:30`). Both `current` links point to the
-new release directories below. The live campaign is revision 3, tax inclusive,
-published and sales closed. The existing shared-settings hash was unchanged,
+5 December 2026** (`2026-12-05T14:56:11+05:30`). At that activation, both `current`
+links pointed to the guide release directories below. The campaign was revision 3,
+tax inclusive, published and sales closed. The existing shared-settings hash was unchanged,
 the New Year order count was zero, and the live database quick check returned
 `ok`. Both event services are active and their logs contained no matched
 application errors after activation. Independent HTTPS checks passed with normal
@@ -332,7 +332,7 @@ an event end time, age restrictions or a cancellation policy; none is inferred.
 
 No new database schema is introduced by this update. The explicit reviewed
 config command changed only the approved guest-facing fields through
-`saveSaleConfig`, with a private backup and audit. The campaign is revision 3,
+`saveSaleConfig`, with a private backup and audit. The campaign became revision 3,
 `published: true`, `salesOpen: false`, and `taxMode: inclusive`. Existing shared
 settings, saved prices, inventory, staff policies and order snapshots were
 preserved. The command's dry run checked saved prices against the PDF before
@@ -343,7 +343,7 @@ Private release/database backup records are under
 is under `/home/events.akanhyd.com/shared/deployment-backups/guide-d682d60`.
 The live shared database remains at
 `/home/events.akanhyd.com/shared/data/eventcover.db`. No live payment or customer
-message is part of this deployment, and sales remain closed pending the remaining
+message was part of this deployment, and sales remained closed pending the remaining
 linked-event, end-time, entry/cancellation policy, support and payment/webhook
 launch requirements.
 
@@ -353,3 +353,65 @@ Preserve shared data and all existing orders. Do not restore a database backup
 for a code rollback. If the reviewed campaign fields need correction, use a
 separate validated config update against the current revision; do not blindly
 replace the saved campaign with its older backup.
+
+
+## 13) AKAN logo and live ticket sales — 5 December 2026
+
+The public logo release and New Year sales launch were verified in production at
+**17:17 IST on 5 December 2026**. Source
+`bafc121c91055e6895efbefd88d06a4340a53f81` replaces the text-only header brand with
+the existing AKAN SVG and adjusts desktop/mobile sizing. Only
+`akan-events-app/components/NewYearBooking.tsx` and
+`akan-events-app/app/new-year-2026/new-year.css` changed in the application source;
+both were checked against the previous public release.
+
+| Application | Active release directory | Rollback for this update |
+|---|---|---|
+| Public | `/home/events.akanhyd.com/public-app/releases/nye-20261205-logo-bafc121` | `/home/events.akanhyd.com/public-app/releases/nye-20261205-guide-d682d60` |
+| Dashboard | `/home/events.akanhyd.com/app/releases/nye-20261205-guide-d682d60` | Unchanged by this update |
+
+The public build passed on Node 20 with the server's native Linux dependencies.
+The server lockfile was preserved; its difference from the source lockfile was
+limited to libc platform metadata. Existing environment values, including
+`ASSET_PREFIX=/_publicapp`, and the dashboard upstream were preserved. No schema
+change was introduced.
+
+Normal-TLS HTTPS verification passed for the live page HTML, the exact existing
+logo SVG, all 11 referenced page assets, the homepage and the ticket catalog.
+Browser checks passed on desktop and at a 390-pixel mobile viewport: the logo
+rendered at 80 pixels high on mobile, with no horizontal overflow. Selecting a
+₹4,999 ticket produced the correct review total.
+
+The production campaign was **revision 7**, `published: true`, `salesOpen: true`,
+with Razorpay in **live** mode. The user confirmed 31 December 2026, **21:00–22:00
+IST**, minimum age **21+**, non-refundable guest cancellations, and support
+**+91 96496 52222**. Saved package prices remain tax inclusive; customers pay the
+full booking amount.
+
+A hidden live event named **NYE Revelry — Ram Miryala Live** was created through
+the actual `createEvent` domain function inside a transaction, with a private
+backup. Its legacy entry and cover charges are zero and disabled. It has
+`is_public: false` and `access_mode: phone_list` with an empty invite list. The
+separate public by-slug endpoint returned 404, so it has no public legacy
+reservation page. The event was linked to the campaign through the authenticated
+admin UI; paid customer bookings use `/new-year-2026`. This setup does not rely on
+visibility alone to block the legacy public RSVP submission route.
+
+Private operational records:
+
+- `/root/akan-nye-backups/20261205-logo-bafc121/release.json`
+- `/root/akan-nye-backups/20261205-logo-bafc121/build.log`
+- `/root/akan-nye-backups/20261205-hidden-event/before-hidden-event-1796471091547.db`
+- `/root/akan-nye-backups/20261205-sales-launch/launch-verified.json`
+
+The New Year order count was **zero at verification**. No real payment or customer
+notification was made during these checks. **Full payment capture and Razorpay
+webhook fulfilment were not exercised by this verification**; page/catalog,
+selection and review checks do not establish successful end-to-end payment.
+
+To roll back the logo change, atomically restore only the public `current` link
+to the guide release above and restart the public event service. Preserve the
+dashboard, shared database, campaign configuration and all orders. A public code
+rollback does not close ticket sales; use the authenticated campaign settings if
+sales must be paused. Never restore the pre-event database backup as a routine
+code rollback after bookings may have started.
