@@ -56,6 +56,7 @@ export const SECTION_ORDER = [
  * sync (AdminShell derives its nav from this list).
  */
 export const ADMIN_PAGES: AdminPage[] = [
+  { id: 'ticket-sales', label: 'New Year Ticket Sales', href: '/admin/ticket-sales', section: 'Events', roles: ROLES_MGMT },
   { id: 'events',             label: 'Events',                href: '/admin',                    section: 'Events',        roles: ROLES_MGMT, extraPrefixes: ['/admin/events'] },
   { id: 'bookings',           label: 'Bookings',              href: '/admin/bookings',           section: 'Events',        roles: ROLES_MGMT },
   { id: 'abandoned-bookings', label: 'Abandoned Bookings',    href: '/admin/abandoned-bookings', section: 'Events',        roles: ROLES_MGMT },

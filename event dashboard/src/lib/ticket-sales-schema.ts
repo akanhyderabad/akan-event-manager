@@ -1,0 +1,27 @@
+import type Database from 'better-sqlite3';
+import { defaultSaleConfig } from './ticket-sales-types';
+
+export function initTicketSalesSchema(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ticket_sale_config (id TEXT PRIMARY KEY, config_json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS ticket_sale_orders (
+      id TEXT PRIMARY KEY, access_token TEXT NOT NULL UNIQUE, event_id TEXT NOT NULL,
+      request_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL,
+      name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT NOT NULL,
+      lines_json TEXT NOT NULL, snapshot_json TEXT NOT NULL,
+      subtotal_paise INTEGER NOT NULL, tax_paise INTEGER NOT NULL, total_paise INTEGER NOT NULL, pax INTEGER NOT NULL,
+      status TEXT NOT NULL, gateway_order_id TEXT UNIQUE, gateway_payment_id TEXT UNIQUE,
+      key_id TEXT NOT NULL, mode TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+      paid_at INTEGER, checked_in_pax INTEGER NOT NULL DEFAULT 0, refund_json TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ticket_sale_orders_status ON ticket_sale_orders(status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_ticket_sale_orders_event ON ticket_sale_orders(event_id, created_at);
+    CREATE TABLE IF NOT EXISTS ticket_sale_checkins (
+      request_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES ticket_sale_orders(id),
+      pax INTEGER NOT NULL, actor TEXT NOT NULL, created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ticket_sale_rate_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+  `);
+  db.prepare('INSERT OR IGNORE INTO ticket_sale_config (id, config_json) VALUES (?, ?)')
+    .run('new-year-2026', JSON.stringify(defaultSaleConfig()));
+}

@@ -20,7 +20,27 @@ Read the root [AGENTS.md](AGENTS.md) and [deployment runbook](VPS_DEPLOYMENT_RUN
 
 Do not assume two apps with similar route names are interchangeable. `/event/[id]` in the public app and `/event/[slug]` in the dashboard have distinct implementations. Check proxy/vhost routing for the actual request path.
 
+### Public events homepage (21 November 2026)
+
+`akan-events-app/app/page.tsx` renders the homepage on the server with a fresh,
+uncached request to the dashboard's `/api/events/public-list?limit=60`. It uses
+`dashboardBaseUrl()` and a 15-second timeout. The dashboard remains the authority
+for event visibility and lifecycle. The client component
+`components/EventsHome.tsx` receives the confirmed events and keeps the day/night
+filters interactive. A feed failure displays an unavailable message; an empty
+feed displays an unannounced-schedule message. Neither case uses sample events.
+
+The page supplies its own title, description and canonical URL. Event dates and
+times use deterministic Indian formatting to avoid server/client hydration
+differences. No dashboard schema, reservation contract or environment variable
+was changed for this release.
+
 ## Local setup
+
+See [NEW_YEAR_TICKETING.md](NEW_YEAR_TICKETING.md) for the New Year promotion
+page, editable prices/inventory, full Razorpay payment, QR admission passes,
+staff check-in/refund records and launch requirements. New ticket-sale tables
+are initialized additively; the legacy cover-wallet payment contract is unchanged.
 
 Use npm and each application's committed `package-lock.json`. The recorded server runtime is Node 20.20.2; validate native `better-sqlite3` compatibility on the actual target runtime/OS. Do not copy macOS `node_modules` to Linux.
 
@@ -256,3 +276,29 @@ For functional changes, use a staging/disposable database and test the affected 
 `origin` is https://github.com/akanhyderabad/akan-event-manager. The additional `reviewer` remote points elsewhere. Confirm remote and branch before pushing. Use feature branches and PRs for future work when practical; never force-push shared history as a routine update.
 
 A GitHub push stores source; this repo contains no checked-in GitHub Actions deployment workflow. Production uses release directories and `current` symlinks, not a git checkout. Follow the runbook, record the full source commit in each release, preserve shared state, and validate both apps when their contracts change. Configure hosted coding tools with the correct application subdirectory and separate build commands. They must not automatically migrate production to their default hosting target.
+
+## Public event discovery (28 November 2026)
+
+The public event detail route now fetches the dashboard's public payload on the
+server, then passes the mapped event to `components/EventDetails.tsx`. Metadata
+and JSON-LD share that request-cached data through `lib/server-events.ts`.
+`lib/event-seo.ts` owns canonical URLs, India-time starts, plain-text descriptions
+and public event markup. Restricted events receive no event schema and are
+noindex. Keep the interactive booking and dashboard validation contracts intact.
+
+`/sitemap.xml` lists public event URLs from the public feed. The feed is currently
+bounded to 100 records; add pagination if the published catalogue outgrows that
+limit. `/event/[id]/poster` provides a crawlable image for existing base64 public
+posters, and rejects restricted events and non-JPEG/PNG/WebP data.
+
+The homepage separates already-started shows into "Earlier on the calendar".
+No end time is exposed by the feed, so this label intentionally does not claim a
+show has ended. Start times are `+05:30`; date-only events stay upcoming through
+their calendar day. Event headers say "Starts at", not "Doors open". Entry times
+belong in confirmed event descriptions until the dashboard supports a distinct
+entry-time field. Do not fabricate performer biographies, reviews or policies.
+
+Run `node --test scripts/event-seo.test.cjs`, TypeScript, relevant ESLint checks
+and the public production build. Verify initial HTML, canonical/schema dates,
+sitemap, poster image, `/_publicapp` assets, and booking-dialog opening without
+creating a real booking or payment. Check responsive layouts separately.

@@ -127,6 +127,7 @@ export async function createRazorpayOrder(input: CreateOrderInput): Promise<Crea
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
     });
     const text = await res.text();
     let parsed: unknown = text;
@@ -163,6 +164,18 @@ export async function createRazorpayOrder(input: CreateOrderInput): Promise<Crea
 }
 
 // ─── Refunds ───────────────────────────────────────────────────────────────
+
+/** Server-side status check; a checkout callback alone does not prove capture. */
+export async function fetchCapturedPayment(paymentId: string) {
+  if (!/^pay_[a-zA-Z0-9]+$/.test(paymentId)) throw new Error('Invalid payment reference.');
+  const cfg = getRazorpayConfig();
+  const response = await fetch(`${PAYMENTS_ENDPOINT}/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString('base64')}` },
+    cache: 'no-store', signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('Unable to confirm payment yet. Please check the booking again shortly.');
+  return await response.json() as { id: string; order_id: string; status: string; amount: number; currency: string; captured: boolean };
+}
 
 export interface RazorpayRefund {
   /** 'rfnd_XXX' identifier returned by Razorpay. */

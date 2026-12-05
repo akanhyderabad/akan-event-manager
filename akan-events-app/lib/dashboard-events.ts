@@ -95,7 +95,7 @@ export type DashboardPublicEventListResponse = {
   message?: string;
 };
 
-function mapDashboardListItemToEvent(item: DashboardPublicEventListItem): Event {
+export function mapDashboardListItemToEvent(item: DashboardPublicEventListItem): Event {
   return {
     id: item.slug || item.id,
     dashboard_event_id: item.id,
@@ -104,6 +104,8 @@ function mapDashboardListItemToEvent(item: DashboardPublicEventListItem): Event 
     kind: item.categoryLabel || item.genre || 'Event',
     title: item.name,
     tagline: item.oneLineSummary || item.genre || 'Akan experience',
+    event_date: item.eventDate,
+    start_time: item.startTime || undefined,
     date: formatDate(item.eventDate),
     time: formatTime(item.startTime),
     price: 'Reservation required',
@@ -121,16 +123,16 @@ function mapDashboardListItemToEvent(item: DashboardPublicEventListItem): Event 
 
 export async function fetchDashboardEventList(limit = 24): Promise<Event[]> {
   const response = await fetch(`/api/dashboard/events/public-list?limit=${limit}`, { cache: 'no-store' });
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error('Event feed unavailable');
   const payload = await response.json() as DashboardPublicEventListResponse;
-  if (!payload.ok) return [];
+  if (!payload.ok || !Array.isArray(payload.events)) throw new Error('Invalid event feed');
   return payload.events.map(mapDashboardListItemToEvent);
 }
 
 function formatDate(ymd: string): string {
-  const date = new Date(`${ymd}T00:00:00`);
+  const date = new Date(`${ymd}T00:00:00+05:30`);
   if (Number.isNaN(date.getTime())) return ymd;
-  return date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function formatTime(time: string | null): string {
@@ -139,9 +141,8 @@ function formatTime(time: string | null): string {
   const hour = Number(hourRaw);
   const minute = Number(minuteRaw);
   if (!Number.isFinite(hour) || !Number.isFinite(minute)) return time;
-  const date = new Date();
-  date.setHours(hour, minute, 0, 0);
-  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const period = hour >= 12 ? 'pm' : 'am';
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${period}`;
 }
 
 function priceLabel(input: DashboardPublicEventResponse): string {
@@ -189,9 +190,6 @@ export function mapDashboardEventToEvent(input: DashboardPublicEventResponse): E
     ? {
         name: artist.name,
         description: artist.about || 'Artist details will be announced soon.',
-        vocalists: 1,
-        members: event.artists?.length || 1,
-        set_minutes: 90,
         image: artist.image_data || undefined,
         social_url: artist.social_url || undefined,
       }

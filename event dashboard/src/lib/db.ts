@@ -6,6 +6,7 @@ import { nanoid } from 'nanoid';
 import { defaultEventDate } from './expiry';
 import { initWalletRefundSchema } from './wallet-refund-schema';
 import { initWalletQrCodeSchema } from './wallet-qr-codes';
+import { initTicketSalesSchema } from './ticket-sales-schema';
 
 const DB_DIR = path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DB_DIR, 'eventcover.db');
@@ -434,6 +435,7 @@ function migrate(db: Database.Database) {
   }
   initWalletRefundSchema(db);
   initWalletQrCodeSchema(db);
+  initTicketSalesSchema(db);
 
   // Events wizard columns — additive so legacy event rows keep working.
   const eventCols = db.prepare('PRAGMA table_info(events)').all() as { name: string }[];

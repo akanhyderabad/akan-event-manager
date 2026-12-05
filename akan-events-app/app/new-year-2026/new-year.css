@@ -1,0 +1,135 @@
+.nye{--gold:#edc990;--wine:#321323;background:#21121c;color:#f8eee3;min-height:100vh;font-family:var(--font-geist-sans),Arial,sans-serif}.nye a{color:inherit}.nye-nav{max-width:1280px;margin:auto;padding:26px 40px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff20;font-size:13px}.nye-brand{font-size:30px;letter-spacing:.12em;font-weight:750}.nye-brand span{display:block;font-size:8px;letter-spacing:.3em}.nye-test{background:#f0ca85;color:#2b1420;padding:10px;text-align:center;font-size:13px}.nye-hero{max-width:1280px;margin:auto;display:grid;grid-template-columns:1.1fr 1fr;gap:65px;padding:64px 40px 74px;align-items:center}.nye-kicker{text-transform:uppercase;font-size:11px;letter-spacing:.19em;color:var(--gold);margin-bottom:20px}.nye h1{font-family:var(--font-instrument-serif),Georgia,serif;font-size:clamp(64px,6vw,94px);line-height:1;font-weight:400;letter-spacing:-.035em}.nye h1 span{font-family:var(--font-geist-sans),sans-serif;display:block;font-size:clamp(24px,3vw,40px);letter-spacing:-.035em;font-weight:500;line-height:1.3;margin-top:24px;color:var(--gold)}.nye-intro{max-width:440px;font-size:17px;line-height:1.7;color:#d2bcc9;margin:26px 0}.nye-date{font-size:15px;line-height:1.7;margin:28px 0}.nye-date span{display:block;color:#c7adbb;font-size:13px}.nye-button{display:inline-flex;justify-content:center;align-items:center;gap:8px;padding:15px 23px;border-radius:6px;background:var(--gold);color:#321323!important;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none;border:1px solid var(--gold)}.nye button:disabled{opacity:.45;cursor:not-allowed}.nye-caption{font-size:11px;line-height:1.7;color:#bda9b6;margin-top:16px}.nye-poster{transform:rotate(2deg);border:1px solid #edc99055;padding:10px;background:#482138;box-shadow:0 20px 80px #07010655}.nye-poster img{width:100%;height:auto;display:block}.nye-divider{padding:22px 20px;text-align:center;background:#391c2c;border-top:1px solid #ffffff16;border-bottom:1px solid #ffffff16;font-size:11px;letter-spacing:.22em;color:var(--gold)}.nye-divider span{margin:0 28px}.nye-booking{max-width:1280px;margin:auto;padding:75px 40px;scroll-margin-top:20px}.nye h2{font-family:var(--font-instrument-serif),Georgia,serif;font-size:50px;line-height:1.12;margin:0 0 18px}.nye-section-heading>p:last-child{font-size:14px;max-width:630px;line-height:1.7;color:#c7b2bf;margin-bottom:34px}.nye-shop{display:grid;grid-template-columns:1fr 360px;gap:32px;align-items:start}.nye-products h3{font-size:20px;margin:0 0 20px;font-weight:500}.nye-products>div+div{margin-top:38px}.nye-product-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.nye-product{padding:21px;background:#2d1c28;border:1px solid #68455a80;border-radius:10px}.nye-product.selected{border-color:var(--gold);background:#3b2433}.nye-product-top{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:#c6a9ba;display:flex;justify-content:space-between;gap:6px}.nye-product h4{font-size:19px;font-weight:500;margin-top:20px;letter-spacing:-.025em}.nye-product>p{font-size:12px;color:#b9a2b1;margin:7px 0 25px}.nye-price-row{display:flex;justify-content:space-between;gap:10px;align-items:center}.nye-price-row strong{font-size:23px;font-weight:500;letter-spacing:-.04em}.nye select{padding:8px;border:1px solid #886778;background:#2b1a26;color:#f8eee3;border-radius:5px;font-size:12px;max-width:130px}.nye-checkout{position:sticky;top:20px;border:1px solid #edc99055;background:#382032;padding:26px;border-radius:12px}.nye-checkout h3{font-family:var(--font-instrument-serif),Georgia,serif;font-size:32px;margin-bottom:22px}.nye-summary p{display:flex;justify-content:space-between;gap:14px;font-size:12px;margin:12px 0;line-height:1.5}.nye-summary strong{white-space:nowrap}.nye-summary .nye-total{border-top:1px solid #ffffff30;margin-top:18px;padding-top:18px;font-size:20px}.nye-checkout>label{display:block;margin-top:20px;font-size:12px}.nye-checkout input:not([type=checkbox]){display:block;width:100%;margin-top:8px;border:1px solid #95728788;border-radius:5px;background:#261620;color:#fff;padding:12px;font-size:15px}.nye-checkout .nye-accept{display:flex;align-items:start;gap:10px;font-size:11px;line-height:1.7;margin:24px 0}.nye-accept input{margin-top:3px;accent-color:#edc990;width:17px;height:17px;flex-shrink:0}.nye-accept a{text-decoration:underline}.nye-checkout>.nye-button{width:100%}.nye-alert{border:1px solid #e6b46866;border-radius:8px;padding:15px;background:#5b3d2b;font-size:13px;line-height:1.7;margin-bottom:22px}.nye-floorplan{margin-top:30px;color:var(--gold);font-size:13px}.nye summary{cursor:pointer}.nye-floorplan img{margin-top:20px;background:white;border-radius:10px}.nye-policies{border-top:1px solid #ffffff20;max-width:1200px;margin:0 auto;padding:55px 0 75px;display:grid;grid-template-columns:1fr 1.5fr;gap:70px}.nye-policies details,.nye-receipt details{padding:20px 0;border-bottom:1px solid #ffffff20}.nye-policies summary,.nye-receipt summary{font-size:16px}.nye-policies details p,.nye-receipt details p{white-space:pre-wrap;line-height:1.8;font-size:13px;color:#c8b3c0;margin-top:14px}.nye-policies>div>p:last-child{margin-top:24px;font-size:13px}.nye-policies a{text-decoration:underline}.nye-footer{border-top:1px solid #ffffff20;display:flex;justify-content:space-between;padding:30px 40px;letter-spacing:.1em;font-size:11px;color:#d3b6c7}.nye-receipt{max-width:700px;padding:30px;background:#382032;border:1px solid #edc99055;border-radius:12px}.nye-receipt>p{margin:16px 0;line-height:1.7}.nye-receipt ul{padding:20px 0;border-top:1px solid #ffffff30;border-bottom:1px solid #ffffff30}.nye-receipt li{display:flex;justify-content:space-between;gap:15px;font-size:14px;margin:10px 0}.nye-secondary{border:1px solid #edc99088;border-radius:6px;padding:12px 16px;color:var(--gold);background:transparent;cursor:pointer;margin:15px 12px 0 0;font-size:13px}.nye-coming{padding:12vh 8vw}.nye-coming h1{margin:40px 0}.nye-coming>p{margin:25px 0}.nye-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.nye :focus-visible{outline:2px solid #ffe7bc;outline-offset:4px}@media(max-width:1000px){.nye-hero{gap:35px}.nye-shop{grid-template-columns:1fr 310px}.nye-product-grid{grid-template-columns:1fr}.nye-policies{padding:45px 40px;gap:40px}}@media(max-width:760px){.nye-nav{padding:22px}.nye-hero{grid-template-columns:1fr;padding:42px 22px;gap:40px}.nye-hero-copy{text-align:center}.nye-intro{margin:24px auto}.nye-poster{max-width:440px;margin:0 auto}.nye h1{font-size:68px}.nye-divider{font-size:8px;letter-spacing:.1em}.nye-divider span{margin:0 9px}.nye-booking{padding:45px 20px}.nye h2{font-size:39px}.nye-shop{grid-template-columns:1fr}.nye-product-grid{grid-template-columns:1fr 1fr}.nye-product{padding:16px}.nye-product h4{font-size:17px}.nye-price-row{display:block}.nye-price-row label{display:block;margin-top:15px}.nye-price-row select{width:100%;max-width:none}.nye-checkout{position:static;padding:23px}.nye-policies{grid-template-columns:1fr;padding:40px 22px;gap:5px}.nye-footer{padding:25px 22px}.nye-receipt{padding:23px}.nye-receipt li{display:block}.nye-receipt li span{display:block;margin-top:5px;color:var(--gold)}}
+
+/* Ticket selection and payment share one focused, scrollable booking panel. */
+.nye-preview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.nye-preview-grid .nye-product{display:flex;flex-direction:column;min-width:0;padding:23px}
+.nye-preview-grid .nye-product h4{margin-top:18px;line-height:1.3}
+.nye-preview-grid .nye-product>p{line-height:1.6;margin-bottom:22px}
+.nye-preview-grid .nye-price-row{margin-top:auto}
+.nye-preview-grid .nye-product-top{flex-wrap:wrap;line-height:1.5}
+.nye-preview-actions{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:26px}
+.nye-preview-actions .nye-caption{margin:0}
+.nye-mobile-book{display:none}
+
+.nye-modal-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgb(15 7 13 / 72%);backdrop-filter:blur(5px);overscroll-behavior:contain}
+.nye-modal{--gold:#edc990;--wine:#321323;display:flex;flex-direction:column;width:100%;max-width:740px;height:min(850px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);min-height:0;overflow:hidden;border:1px solid #efe8e0;border-radius:20px;background:#fffdf9;color:#251d24;box-shadow:0 28px 100px rgb(0 0 0 / 32%);font-family:var(--font-geist-sans),Arial,sans-serif;animation:nye-modal-enter .18s ease-out}
+.nye-modal *{box-sizing:border-box}
+.nye-modal :focus-visible{outline:3px solid #582b45;outline-offset:3px}
+.nye-modal-header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:16px;align-items:center;flex-shrink:0;padding:22px 28px;border-bottom:1px solid #e9e2da;background:#fffdf9}
+.nye-modal-header>div{text-align:center;min-width:0}
+.nye-modal .nye-modal-header h2{margin:0;font-family:var(--font-geist-sans),Arial,sans-serif;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-.03em}
+.nye-modal-header p{margin:5px 0 0;color:#766973;font-size:12px;line-height:1.5}
+.nye-icon-button{display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:#321323;font-size:25px;line-height:1;cursor:pointer;flex-shrink:0}
+.nye-icon-button:hover{background:#f2ecef;border-color:#e7dfe4}
+.nye-icon-button svg{width:22px;height:22px}
+.nye-modal-form{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
+.nye-modal-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:28px 32px 32px;scroll-padding:24px;-webkit-overflow-scrolling:touch}
+.nye-modal-heading{margin:0 0 18px;scroll-margin-top:24px}
+.nye-modal-heading h3,h3.nye-modal-heading{font-size:20px;line-height:1.4;font-weight:650;letter-spacing:-.025em}
+.nye-modal-heading p{margin:7px 0 0;color:#766973;font-size:13px;line-height:1.6}
+.nye-event-strip{display:flex;align-items:center;gap:14px;border:1px solid #e9e0e6;border-radius:12px;background:#f8f3f5;padding:17px 18px;margin-bottom:24px;font-size:13px;line-height:1.6;color:#685660;overflow-wrap:anywhere}
+.nye-event-strip strong{display:block;font-size:15px;font-weight:650;color:#321323}
+.nye-event-strip p{margin:3px 0 0}
+.nye-category-switch{display:flex;gap:5px;padding:5px;border:1px solid #e8e0e5;border-radius:12px;background:#f4eff2;margin-bottom:20px}
+.nye-category-switch button{flex:1;min-width:0;min-height:44px;border:1px solid transparent;border-radius:8px;padding:10px 12px;background:transparent;color:#786371;font-family:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.nye-category-switch button[aria-pressed=true]{border-color:#e4d8e0;background:#fffdf9;color:#321323;box-shadow:0 2px 5px rgb(50 19 35 / 6%)}
+.nye-ticket-list{display:grid;gap:14px}
+.nye-ticket-row{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:21px 22px;border:1px solid #e4dce1;border-radius:14px;background:#fff;box-shadow:0 2px 5px rgb(50 19 35 / 2%);transition:border-color .15s,background-color .15s}
+.nye-ticket-row.selected{border-color:#8b5c77;background:#fcf8fa;box-shadow:0 0 0 1px #8b5c7730}
+.nye-ticket-info{min-width:0;flex:1;overflow-wrap:anywhere}
+.nye-ticket-info small{display:block;color:#896278;font-size:10px;line-height:1.5;font-weight:650;text-transform:uppercase;letter-spacing:.09em}
+.nye-ticket-info h4{margin:7px 0 4px;font-size:17px;line-height:1.35;font-weight:650;letter-spacing:-.025em;color:#251d24}
+.nye-ticket-info p{margin:4px 0;color:#766973;font-size:12px;line-height:1.6}
+.nye-ticket-info strong{display:block;margin-top:11px;font-size:22px;line-height:1.25;font-weight:700;letter-spacing:-.04em;color:#321323}
+.nye-quantity{display:flex;align-items:center;gap:3px;flex-shrink:0;padding:3px;border-radius:11px;background:#f2eaf0}
+.nye-quantity button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex-shrink:0;border:1px solid #ded0d9;border-radius:8px;background:#fff;color:#50213d;font-family:inherit;font-size:24px;line-height:1;cursor:pointer;box-shadow:0 2px 5px rgb(50 19 35 / 6%)}
+.nye-quantity button:last-child{border-color:#50213d;background:#50213d;color:#fff}
+.nye-quantity output{min-width:30px;text-align:center;font-size:16px;line-height:1.5;font-weight:700;color:#50213d;font-variant-numeric:tabular-nums}
+.nye-add{display:inline-flex;align-items:center;justify-content:center;min-width:136px;min-height:50px;flex-shrink:0;padding:10px 18px;border:1px solid #7c506a;border-radius:10px;background:#fff;color:#50213d;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.nye-add:hover:not(:disabled){background:#f5edf2}
+.nye-ticket-warning{margin:7px 0 0;color:#a13c28;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.nye-modal-footer{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-shrink:0;padding:22px 32px;border-top:1px solid #e9e2da;background:#fffdf9;box-shadow:0 -8px 24px rgb(50 19 35 / 4%)}
+.nye-modal-footer>div{min-width:0}
+.nye-modal-footer>div>strong{display:block;color:#321323;font-size:25px;line-height:1.25;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.nye-modal-footer p{margin:5px 0 0;font-size:12px;line-height:1.5;color:#766973}
+.nye-modal .nye-button{min-height:48px;border-color:#50213d;background:#50213d;color:#fff!important;border-radius:10px;font-family:inherit;font-size:14px;line-height:1.4}
+.nye-modal .nye-button:hover:not(:disabled){background:#3c162c;border-color:#3c162c}
+.nye-modal-footer>.nye-button{min-width:210px;max-width:60%;padding:15px 22px}
+.nye-modal button:disabled{opacity:.45;cursor:not-allowed}
+.nye-modal .nye-caption{margin-top:12px;color:#776771;font-size:12px;line-height:1.7}
+.nye-modal .nye-alert{margin:0 0 20px;border:1px solid #efc3bc;border-radius:10px;background:#fff1ee;color:#9d3729;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.nye-order-review{padding:20px;border:1px solid #e9e0e6;border-radius:12px;background:#f8f3f5;margin-bottom:24px}
+.nye-order-review>header,.nye-order-review>div:first-child:has(>.nye-text-button){display:flex;justify-content:space-between;align-items:center;gap:16px}
+.nye-order-review h3{margin:0;color:#321323;font-size:16px;line-height:1.4;font-weight:650}
+.nye-text-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:0;padding:8px 2px;background:transparent;color:#6a3655;font-family:inherit;font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.nye-modal .nye-summary p{gap:20px;font-size:13px;color:#6b5965;overflow-wrap:anywhere}
+.nye-modal .nye-summary p>span:first-child{min-width:0}
+.nye-modal .nye-summary strong{color:#321323;font-weight:650}
+.nye-modal .nye-summary .nye-total{margin:18px 0 0;padding-top:16px;border-color:#ded2da;font-size:18px;color:#321323}
+.nye-details-form{display:grid;gap:18px}
+.nye-details-form label:not(.nye-accept){display:block;color:#4c3946;font-size:13px;font-weight:550;line-height:1.5}
+.nye-details-form input:not([type=checkbox]){display:block;width:100%;height:48px;margin-top:7px;padding:11px 13px;border:1px solid #d8cbd4;border-radius:8px;background:#fff;color:#251d24;font-family:inherit;font-size:16px;line-height:1.5;box-shadow:none}
+.nye-details-form input::placeholder{color:#978590;opacity:1}
+.nye-details-form input[aria-invalid=true]{border-color:#b94a37;background:#fffbf9}
+.nye-field-error{display:block;margin:6px 0 0;color:#a13c28;font-size:12px;font-weight:400;line-height:1.6;overflow-wrap:anywhere}
+.nye-modal .nye-accept{display:flex;align-items:flex-start;gap:11px;margin:22px 0 0;color:#6b5965;font-size:12px;font-weight:400;line-height:1.7;cursor:pointer}
+.nye-modal .nye-accept input{margin-top:2px;width:19px;height:19px;accent-color:#50213d;flex-shrink:0}
+.nye-modal .nye-accept a{color:#50213d;text-decoration:underline;text-underline-offset:3px}
+.nye-modal .nye-booking-terms{margin-top:20px;border-top:1px solid #e9e0e6;padding-top:18px;color:#6b5965}
+.nye-modal .nye-booking-terms details{border-bottom:1px solid #e9e0e6;padding:14px 0}
+.nye-modal .nye-booking-terms summary{font-size:13px;line-height:1.7;color:#503547;cursor:pointer}
+.nye-modal .nye-booking-terms p,.nye-modal .nye-receipt details p{margin:12px 0 0;white-space:pre-wrap;font-size:12px;line-height:1.8;color:#776771;overflow-wrap:anywhere}
+.nye-modal .nye-receipt{width:100%;max-width:none;padding:0;border:0;border-radius:0;background:transparent;color:#251d24;overflow-wrap:anywhere}
+.nye-modal .nye-receipt h2{font-family:var(--font-geist-sans),Arial,sans-serif;font-size:28px;font-weight:700;line-height:1.25;letter-spacing:-.04em}
+.nye-modal .nye-receipt>p{font-size:14px;line-height:1.7;color:#6b5965}
+.nye-modal .nye-receipt ul,.nye-modal .nye-receipt details{border-color:#e9e0e6}
+.nye-modal .nye-receipt li{color:#503547;font-size:13px;line-height:1.6}
+.nye-modal .nye-receipt li span{color:#503547}
+.nye-modal .nye-receipt summary{font-size:14px;color:#503547}
+.nye-status-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:22px}
+.nye-modal .nye-secondary{min-height:44px;margin:0;padding:11px 15px;border-color:#ccb8c5;border-radius:8px;color:#50213d;background:#fff;font-family:inherit;line-height:1.5;text-decoration:none}
+.nye-modal .nye-floorplan{color:#6a3655;font-size:13px;line-height:1.7}
+.nye-modal .nye-kicker{color:#896278}
+.nye-modal a{color:inherit}
+@keyframes nye-modal-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:1000px){.nye-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+  .nye-preview-grid{gap:12px}.nye-preview-grid .nye-product{padding:18px}.nye-preview-grid .nye-price-row{display:flex}
+  .nye-mobile-book{position:fixed;right:0;bottom:0;left:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #725063;background:#2d1725;box-shadow:0 -8px 30px rgb(0 0 0 / 20%)}
+  .nye-mobile-book>div{min-width:0}.nye-mobile-book p,.nye-mobile-book span{display:block;font-size:11px;line-height:1.5;color:#d2bcc9}.nye-mobile-book strong{display:block;font-size:23px;line-height:1.3;letter-spacing:-.04em;color:#edc990}.nye-mobile-book .nye-button{min-height:48px;padding:12px 24px}
+  .nye:has(.nye-mobile-book){padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+  .nye-modal-backdrop{align-items:flex-end;padding:0}
+  .nye-modal{height:100dvh;max-height:100dvh;border-width:1px 0 0;border-radius:18px 18px 0 0}
+  .nye-modal-header{gap:8px;padding:16px 16px 14px}
+  .nye-modal .nye-modal-header h2{font-size:22px}
+  .nye-modal-body{padding:22px 20px 26px}
+  .nye-event-strip{padding:14px;margin-bottom:20px}
+  .nye-ticket-row{gap:12px;padding:18px 16px}
+  .nye-ticket-info h4{font-size:16px}.nye-ticket-info strong{font-size:21px}
+  .nye-quantity{gap:1px;padding:2px}.nye-quantity output{min-width:25px}
+  .nye-add{min-width:119px}
+  .nye-modal-footer{gap:14px;padding:16px 20px calc(16px + env(safe-area-inset-bottom))}
+  .nye-modal-footer>div>strong{font-size:24px}
+  .nye-modal-footer>.nye-button{min-width:0;flex:1;max-width:58%;padding:14px 16px}
+  .nye-order-review{padding:16px}.nye-status-actions{align-items:stretch}.nye-status-actions>*{flex:1;justify-content:center;text-align:center}
+}
+@media(max-width:380px){
+  .nye-preview-grid{grid-template-columns:1fr}
+  .nye-modal-body{padding-right:15px;padding-left:15px}.nye-modal-footer{padding-right:15px;padding-left:15px}
+  .nye-ticket-row{align-items:flex-start;flex-wrap:wrap;gap:16px}.nye-ticket-info{flex-basis:100%}.nye-quantity,.nye-add{margin-left:auto}
+  .nye-modal-footer>div>strong{font-size:21px}.nye-modal-footer>.nye-button{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){.nye-modal{animation:none}.nye-ticket-row{transition:none}}
+
+.nye-nav .nye-text-button{color:#edc990;text-decoration:none}
+.nye-preview-group+ .nye-preview-group{margin-top:38px}
+.nye-preview-group>h3{font-size:21px;font-weight:550;margin-bottom:20px}
+.nye-event-strip{flex-direction:column;align-items:flex-start;gap:3px}
+.nye-details-form>h3{font-size:18px;font-weight:650;margin-top:4px}
+.nye-details-form>.nye-caption{margin-top:-12px}
+.nye-booking-terms h4{font-size:13px;font-weight:650;margin-top:18px}
+.nye-modal .nye-receipt h3{font-size:27px;line-height:1.3;font-weight:700;letter-spacing:-.03em}
+.nye-modal-footer small{font-size:11px;color:#776771}
+.nye-ticket-info .nye-ticket-warning{color:#a13c28}

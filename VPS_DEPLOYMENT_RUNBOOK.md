@@ -1,5 +1,11 @@
 # VPS Deployment Runbook — events.akanhyd.com (recorded topology)
 
+For the pending New Year ticketing release, follow the additional setup and
+rollback notes in [NEW_YEAR_TICKETING.md](NEW_YEAR_TICKETING.md). Deploy both apps
+with sales closed, back up SQLite before the additive migration, and verify
+Razorpay capture/webhook delivery before opening sales. Code rollback must not
+strand outstanding paid ticket orders or overwrite the shared database.
+
 > This document records the deployment verified by SSH on **2026-06-29**.
 > Documentation reviewed against repository source on **2026-10-11**; the server was
 > not re-inspected during that review. Verify current units, paths, routing, and runtime
@@ -9,6 +15,34 @@
 > Next.js apps managed by systemd** behind OpenLiteSpeed.
 
 ## 1) Server
+
+### Public SEO release — 21 November 2026
+
+The public and dashboard units, ports, vendored Node runtime and live event feed
+were rechecked through Hostinger's VPS console. The public homepage update was
+built and tested in isolation, then published to
+`/home/events.akanhyd.com/public-app/releases/seo-20261121`.
+`public-app/current` now points to that release. Before this deployment, public
+`current` was a regular directory; it was preserved in
+`public-app/releases/before-seo-20261121` as the rollback target. Do not assume
+all other `current` paths are symlinks without inspecting them.
+
+This release applies a focused patch to the existing server source, which had
+differences from the local checkout. It is not tied to a new Git commit. Existing
+server configuration and dependencies were preserved; `ASSET_PREFIX=/_publicapp`
+was retained. Dashboard code, database, units, routing and the unrelated corporate
+service were not modified. Both event services were active after publication.
+
+Public TypeScript, targeted ESLint and production build checks passed locally
+and on the VPS. The isolated preview and live homepage served HTTP 200, contained
+the confirmed event in their initial HTML, and used the correct asset prefix.
+The live event detail page and mobile layout were checked without submitting a
+reservation. The temporary preview service on port 3202 was stopped.
+
+To roll back this public-only release, atomically repoint `public-app/current` to
+the preserved `before-seo-20261121` release and restart `events-public.service`.
+Do not restore or modify the dashboard database. Recheck homepage, assets and
+public-to-dashboard requests after rollback.
 
 - Host: `89.116.21.19` (Hostinger), hostname `srv1527568.hstgr.cloud`
 - OS: AlmaLinux 9 (kernel 5.14)
@@ -165,3 +199,24 @@ Repoint affected `current` symlinks atomically to the previously recorded releas
 - Keep ports loopback-only (`-H 127.0.0.1`); public traffic must go through OLS.
 - Preserve `shared/data/eventcover.db` on every redeploy — it is the live database.
 - Rotate the secrets in section 6 if they have ever been committed to git.
+
+## 10) SEO release recorded 28 November 2026
+
+Public app deployed to `public-app/releases/seo-20261128-final`; `current` points
+to it. This is a focused patch over the live `seo-20261121` release, preserving
+server-only differences and existing environment. No Git commit identifies this
+release yet; its `REVISION` explicitly records that limitation. Intermediate
+`seo-20261128` is retained. Pre-task rollback target is `seo-20261121`.
+
+Only `events-public.service` was restarted. Dashboard code/service and corporate
+port 5001 were untouched. A consistent SQLite backup (integrity check `ok`) is in
+`/root/akan-seo-backups/20261128/eventcover.db`; do not restore it for code rollback.
+Final build log: `/root/akan-seo-backups/20261128/public-final-build.log`.
+Four event SEO regression tests and the full target-runtime build passed. Public
+HTTP validation includes index, THREEORY detail, sitemap and poster. The temporary
+loopback preview `events-seo-preview-20261128.service` was stopped before the final
+build. Check its inactive status when closing the release.
+
+THREEORY 29 November description was updated through the existing admin editor:
+entry 20:30 IST, performance 21:00 IST, as confirmed by the owner. The schedule
+start remains 21:00; no ticket, payment or notification settings were changed.

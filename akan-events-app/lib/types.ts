@@ -21,9 +21,9 @@ export interface Event {
   artist_profile?: {
     name: string;
     description: string;
-    vocalists: number;
-    members: number;
-    set_minutes: number;
+    vocalists?: number;
+    members?: number;
+    set_minutes?: number;
     image?: string;
     social_url?: string;
   };

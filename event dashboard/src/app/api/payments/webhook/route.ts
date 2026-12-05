@@ -3,6 +3,7 @@ import { getDb } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { verifyWebhookSignature } from '@/lib/razorpay';
 import { trackEvent } from '@/lib/event-analytics';
+import { captureSale, SaleError } from '@/lib/ticket-sales';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,6 +60,17 @@ export async function POST(req: NextRequest) {
 
   const db = getDb();
   const now = Date.now();
+
+  // Ticket sales use the same signed gateway callback, with atomic fulfilment.
+  // Retry processing failures: never acknowledge a paid ticket that was not saved.
+  if (eventType === 'payment.captured' && orderId) {
+    try {
+      const sale = captureSale(entity, 'razorpay:webhook');
+      if (sale) return NextResponse.json({ ok: true });
+    } catch (e) {
+      return NextResponse.json({ ok: false, message: 'Ticket confirmation could not be processed.' }, { status: e instanceof SaleError ? e.status : 500 });
+    }
+  }
 
   // Always stamp received-at when we have an order id, even on ignored
   // events — useful for "did Razorpay reach us?" debugging.
