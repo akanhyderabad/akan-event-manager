@@ -202,8 +202,8 @@ Repoint affected `current` symlinks atomically to the previously recorded releas
 
 ## 10) SEO release recorded 28 November 2026
 
-Public app deployed to `public-app/releases/seo-20261128-final`; `current` points
-to it. This is a focused patch over the live `seo-20261121` release, preserving
+The public app was deployed to `public-app/releases/seo-20261128-final`; `current`
+pointed to it at that release. This was a focused patch over the live `seo-20261121` release, preserving
 server-only differences and existing environment. No Git commit identifies this
 release yet; its `REVISION` explicitly records that limitation. Intermediate
 `seo-20261128` is retained. Pre-task rollback target is `seo-20261121`.
@@ -227,14 +227,14 @@ start remains 21:00; no ticket, payment or notification settings were changed.
 Both event applications were deployed from source commit
 `342f9fcea2c8220158961909be548fd7d13c1efb`, layered onto the existing server
 releases so server-specific source, dependency lockfiles and environment values
-were preserved. The running release directories are:
+were preserved. That release used these directories:
 
-| Application | Active release | Pre-release rollback target |
+| Application | Release directory | Pre-release rollback target |
 |---|---|---|
 | Public | `/home/events.akanhyd.com/public-app/releases/nye-20261205-342f9fc` | `/home/events.akanhyd.com/public-app/releases/seo-20261128-final` |
 | Dashboard | `/home/events.akanhyd.com/app/releases/nye-20261205-342f9fc` | `/home/events.akanhyd.com/app/releases/20261028-b29b9c6` |
 
-The corresponding `current` symlinks point to these new releases. The dashboard
+The corresponding `current` symlinks were pointed to these releases. The dashboard
 was activated before the public app. Existing systemd services, loopback ports,
 OpenLiteSpeed routing and public `ASSET_PREFIX=/_publicapp` were retained. The
 unrelated corporate application was not changed.
@@ -271,8 +271,8 @@ page. Unauthenticated staff-page access redirected to login and the staff API
 returned 401. Post-verification service logs contained no matched application
 errors. The private release record includes source hashes and these results.
 
-The live campaign is published with **sales closed** (`published: true`,
-`salesOpen: false`, revision 2). The public page and homepage banner are visible;
+At that release, the campaign was published with **sales closed** (`published: true`,
+`salesOpen: false`, revision 2). The public page and homepage banner became visible;
 checkout remains blocked on the server. Before opening sales, complete or confirm
 the linked live event dated 31 December, end time, final prices and tax treatment,
 package inclusions, entry/age terms, cancellation policy and support phone.
@@ -287,3 +287,69 @@ as part of routine code rollback. While no New Year payments exist, the added
 tables can remain alongside the older code. Once checkout or payments begin,
 reconcile outstanding orders and preserve the new webhook fulfilment handler
 before rolling back dashboard code.
+
+
+## 12) Guest pricing and layout guide release — 5 December 2026
+
+Source `d682d60` adds the owner-supplied
+`AKAN-NYE-Guest-Pricing-and-Layout.pdf` to the New Year experience. Both production
+builds and all 27 ticketing/checkout tests passed on the VPS. The release was
+staged over the first New Year release, preserving existing server source,
+lockfiles and environment values.
+
+Both guide releases were activated and healthy at **14:56:11 IST on
+5 December 2026** (`2026-12-05T14:56:11+05:30`). Both `current` links point to the
+new release directories below. The live campaign is revision 3, tax inclusive,
+published and sales closed. The existing shared-settings hash was unchanged,
+the New Year order count was zero, and the live database quick check returned
+`ok`. Both event services are active and their logs contained no matched
+application errors after activation. Independent HTTPS checks passed with normal
+TLS verification: the New Year page includes the new layout, guest-guide PDF,
+beverage packages and tax-inclusive notice; all 16 phased/fixed price points match
+the PDF; all 14 referenced page assets load. The live PDF exactly matches the
+owner's original SHA-256, and the layout image matches the reviewed asset.
+Homepage promotion, sitemap, an existing Christmas event, login redirects and
+unauthenticated staff-API rejection also passed. Browser verification confirmed
+the new venue layout and the closed-sales booking panel.
+
+Loopback production health checks must send `Host: events.akanhyd.com` and
+`X-Forwarded-Proto: https`. An initial check omitted these headers and received
+the expected HTTP 308 canonical/HTTPS redirect, causing automatic code rollback.
+The check headers were corrected and activation repeated without an application
+code change or database restore.
+
+| Application | New release directory | Pre-update rollback target |
+|---|---|---|
+| Public | `/home/events.akanhyd.com/public-app/releases/nye-20261205-guide-d682d60` | `/home/events.akanhyd.com/public-app/releases/nye-20261205-342f9fc` |
+| Dashboard | `/home/events.akanhyd.com/app/releases/nye-20261205-guide-d682d60` | `/home/events.akanhyd.com/app/releases/nye-20261205-342f9fc` |
+
+The update corrects the artist spelling to **Ram Miryala**, adds the guest layout
+and PDF guide, labels the Sofa Lounge and table areas, exposes the saved price
+phases, and displays the document's Gold, Silver and IMFL beverage packages,
+service limits and exclusions. All listed prices remain unchanged and include
+taxes. The source document does not establish unlimited service, food inclusions,
+an event end time, age restrictions or a cancellation policy; none is inferred.
+
+No new database schema is introduced by this update. The explicit reviewed
+config command changed only the approved guest-facing fields through
+`saveSaleConfig`, with a private backup and audit. The campaign is revision 3,
+`published: true`, `salesOpen: false`, and `taxMode: inclusive`. Existing shared
+settings, saved prices, inventory, staff policies and order snapshots were
+preserved. The command's dry run checked saved prices against the PDF before
+application; it refuses open sales, a stale revision or mismatching prices.
+
+Private release/database backup records are under
+`/root/akan-nye-backups/20261205-guide-d682d60`; the private campaign-config backup
+is under `/home/events.akanhyd.com/shared/deployment-backups/guide-d682d60`.
+The live shared database remains at
+`/home/events.akanhyd.com/shared/data/eventcover.db`. No live payment or customer
+message is part of this deployment, and sales remain closed pending the remaining
+linked-event, end-time, entry/cancellation policy, support and payment/webhook
+launch requirements.
+
+For code rollback, atomically point both `current` links to their respective
+`nye-20261205-342f9fc` targets above and restart the corresponding event services.
+Preserve shared data and all existing orders. Do not restore a database backup
+for a code rollback. If the reviewed campaign fields need correction, use a
+separate validated config update against the current revision; do not blindly
+replace the saved campaign with its older backup.
