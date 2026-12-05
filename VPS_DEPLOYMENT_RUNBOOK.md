@@ -415,3 +415,61 @@ dashboard, shared database, campaign configuration and all orders. A public code
 rollback does not close ticket sales; use the authenticated campaign settings if
 sales must be paused. Never restore the pre-event database backup as a routine
 code rollback after bookings may have started.
+
+
+## 14) Standing-ticket clarity update (5 December 2026)
+
+Source `2070ba9f3791d1ccf6613b33cc65d06533d1a89e` labels Fan Pit and
+General Standing as standing-only, with no seating or tables. The standing
+section, booking category, cards, review and venue guide repeat the distinction.
+Stag/Couple categories, guest counts, all price phases and capacity stay intact.
+
+The saved catalog names must be updated explicitly through `saveSaleConfig`;
+changing source defaults alone does not rename the existing campaign. Apply only
+the four ticket names and the standing-ticket sentence in inclusions, with a
+fresh revision and private backup. Preserve open sales and verify every other
+config field, shared setting and existing order snapshot is unchanged. New
+orders use the clearer names; existing receipts and QR passes retain their
+original order snapshots. The original uploaded guest-guide PDF remains intact.
+
+Local TypeScript, targeted ESLint and all 17 existing ticketing/guest-details
+checks passed using the project's Node 20 runtime. Both production builds and
+the same 17 checks passed on Linux. Preserve the existing Linux dependencies;
+when copying releases, anchor the application data exclusion to `/data` so it
+does not exclude nested package data directories.
+
+Both services now use release `nye-20261205-standing-2070ba9` under their
+respective `/home/events.akanhyd.com/public-app/releases/` and
+`/home/events.akanhyd.com/app/releases/` directories. The dashboard build used a
+private staging database, then its `data` directory was replaced with an
+absolute link to `/home/events.akanhyd.com/shared/data` before activation. The
+staging copy remains under `data.build-backup`; it is not served. Existing
+environment settings and public asset routing were preserved.
+
+The catalog rename was rehearsed against the staging database, then applied to
+the shared production database through the actual `saveSaleConfig` and audit
+functions in an immediate transaction. Production is now **revision 8**, with
+sales open and Razorpay in **live** mode. Assertions verified that all other
+campaign fields, global settings and existing order snapshots were unchanged.
+
+Live checks passed for both services, the homepage, the ticket catalog, the New
+Year page and all 11 referenced public assets over normal TLS. Browser checks
+confirmed the four new names and standing-only badges on desktop and at 390
+pixels, with no horizontal overflow. Table cards retain their seating details.
+The browser already held a customer booking, so this release's live check did
+not reset that booking or submit another order. Payment capture and webhook
+fulfilment were not exercised.
+
+Private operational records:
+
+- `/root/akan-nye-backups/20261205-standing-2070ba9/release.json`
+- `/root/akan-nye-backups/20261205-standing-2070ba9/build2.log`
+- `/root/akan-nye-backups/20261205-standing-2070ba9/before-release.db`
+- `/root/akan-nye-backups/20261205-standing-2070ba9/config-before-1796472403703.json`
+
+For a code rollback, restore the public `current` link to
+`nye-20261205-logo-bafc121` and the dashboard `current` link to
+`nye-20261205-guide-d682d60`, then restart only their respective services.
+Preserve the shared live database and all orders. The clearer saved catalog
+names remain compatible with the prior code; do not restore a database backup
+as a routine code rollback.
