@@ -146,18 +146,6 @@
 .nye-product-pricing{margin-top:auto;padding-top:25px}
 .nye-product-pricing>span{display:block;margin-top:7px;font-size:11px;line-height:1.65;color:#bda9b6}
 .nye-preview-grid .nye-product>p{margin-bottom:0}
-.nye-price-guide{margin-top:28px;padding:20px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20}
-.nye-price-guide>summary{color:var(--gold);font-size:13px;font-weight:550;line-height:1.7}
-.nye-price-table-wrap{margin-top:20px;max-width:100%;overflow-x:auto;border:1px solid #68455a80;border-radius:10px;overscroll-behavior-x:contain}
-.nye-price-guide table{border-collapse:collapse;width:100%;min-width:580px;text-align:left;font-size:13px;line-height:1.6}
-.nye-price-guide caption{padding:15px 18px;background:#2d1c28;text-align:left;color:#d6bfcf;font-size:12px}
-.nye-price-guide th,.nye-price-guide td{padding:16px 18px;border-top:1px solid #68455a80;vertical-align:middle}
-.nye-price-guide thead th{background:#391c2c;color:var(--gold);font-size:11px;font-weight:600;letter-spacing:.04em}
-.nye-price-guide tbody th{font-weight:500}
-.nye-price-guide td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.nye-price-guide thead th:not(:first-child){text-align:right}
-.nye-price-guide td.current{background:#edc99009;color:#edc990}
-.nye-price-guide td>span{display:block;font-size:10px;font-weight:400;line-height:1.5;color:#c6aa7b}
 .nye-guide-section{max-width:1280px;margin:0 auto;padding:60px 40px 70px;border-top:1px solid #ffffff20;scroll-margin-top:20px}
 .nye-beverage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .nye-beverage-card{overflow:hidden;border:1px solid #f0e5df;border-radius:12px;background:#fffdf9;color:#382831}

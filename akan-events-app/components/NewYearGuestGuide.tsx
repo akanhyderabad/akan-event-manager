@@ -1,10 +1,8 @@
 import Image from 'next/image';
-import type { TicketCatalog } from '@/lib/ticket-sales';
 import { beveragePackages, beverageAvailabilityNote, beverageExclusionsNote, guideForProduct, sharedBeverages, standingAreaNote, venueSections, type BeveragePackageId } from '@/lib/nye-guest-guide';
 
 const layoutPath = '/assets/new-year-2026-layout-v2.png';
 export const guestGuidePath = '/assets/akan-nye-guest-guide.pdf';
-const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export function PackageInfo({ productId }: { productId: string }) {
   const guide = guideForProduct(productId);
@@ -31,25 +29,6 @@ export function BeverageGuide({ packageIds }: { packageIds?: readonly BeveragePa
     </section>
     <div className="nye-beverage-notes"><h4>Please note</h4><p>{beverageAvailabilityNote}</p><p>{beverageExclusionsNote}</p></div>
   </div>;
-}
-
-export function TicketPriceGuide({ products, taxMode }: { products: TicketCatalog['products']; taxMode: TicketCatalog['taxMode'] }) {
-  const tickets = products.filter(product => product.kind === 'ticket' && (product.pricePhases?.length ?? 0) > 1);
-  const phases = Array.from(new Map(tickets.flatMap(product => (product.pricePhases ?? []).map(phase => [phase.id, phase] as const))).values());
-  if (!tickets.length) return null;
-  return <details className="nye-price-guide">
-    <summary>View ticket prices by release</summary>
-    <div className="nye-price-table-wrap" tabIndex={0} role="region" aria-label="Ticket price comparison by release">
-      <table><caption>Standing tickets · Fan Pit & General{taxMode === 'inclusive' ? ' · All prices include taxes' : ''}</caption>
-        <thead><tr><th scope="col">Ticket type</th>{phases.map(phase => <th scope="col" key={phase.id}>{phase.label}</th>)}</tr></thead>
-        <tbody>{tickets.map(product => <tr key={product.id}><th scope="row">{product.name}</th>{phases.map(phase => {
-          const price = product.pricePhases?.find(item => item.id === phase.id);
-          return <td key={phase.id} className={product.tierId === phase.id ? 'current' : undefined}>{price ? money(price.pricePaise) : '—'}{product.tierId === phase.id && <span>Current release</span>}</td>;
-        })}</tr>)}</tbody>
-      </table>
-    </div>
-    <p className="nye-caption">Ticket prices apply to each release and are subject to availability. Only the current release can be booked. Table and sofa rates are fixed, with no ticket phases.</p>
-  </details>;
 }
 
 export function VenueLayout() {

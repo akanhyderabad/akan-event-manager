@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TicketCatalog, TicketReceipt } from '@/lib/ticket-sales';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
 import { guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
-import { BeverageGuide, guestGuidePath, PackageInfo, TicketPriceGuide, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
+import { BeverageGuide, guestGuidePath, PackageInfo, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
 
 type Checkout = { token: string; orderId: string; keyId: string; amount: number; currency: string; mode: string; expiresAt: number; status: string };
 type Contact = { name: string; phone: string; email: string };
@@ -261,7 +261,6 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
           </article>)}</div>
           {kind === 'table' && <p className="nye-caption">A, B and C tables include chairs for half the guest capacity shown.</p>}
           <div className="nye-preview-actions"><button className="nye-secondary" disabled={recovering} onClick={() => chooseExperience(kind)}>{checkout ? 'View your booking' : kind === 'ticket' ? 'Choose tickets →' : 'Choose a table or sofa →'}</button></div>
-          {kind === 'ticket' && <TicketPriceGuide products={catalog.products} taxMode={catalog.taxMode} />}
         </div>)}
       </section>
       <section id="beverages" className="nye-guide-section nye-beverages" aria-labelledby="nye-beverage-title">
