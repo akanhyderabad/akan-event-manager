@@ -234,3 +234,15 @@
 .nye-standing-badge{display:inline-flex;align-items:center;padding:5px 8px;border:1px solid #edc99066;border-radius:5px;color:#f0cf9d;background:#edc9900d;font-size:11px;font-weight:600;line-height:1.5}
 .nye-modal .nye-standing-note{margin:0 0 20px;color:#685660;font-size:13px}
 .nye-modal .nye-standing-badge{color:#6b421b;border-color:#d9bb94;background:#fff6e8}
+
+/* v8 guest guide: food is included across every ticket and table package. */
+.nye-food-highlight{max-width:480px;margin:22px 0;color:#edc990;font-size:14px;line-height:1.7}
+.nye-food-highlight strong,.nye-food-highlight span{display:block}
+.nye-food-highlight span{margin-top:4px;color:#d2bcc9;font-size:13px}
+.nye-package-badge.food{color:#d5e5c8;background:#64824626;border-color:#a5bc8b60}
+.nye-modal .nye-package-badge.food{color:#4a633b;background:#eef4e8;border-color:#cfddc1}
+.nye-food-summary{margin:0 0 22px;padding:20px 24px;border:1px solid #e4d3b4;border-radius:10px;background:#f8efdf;color:#513919;line-height:1.7}
+.nye-food-summary strong{display:block;font-size:15px;font-weight:650}
+.nye-food-summary p{margin:5px 0 0;font-size:14px;color:#6b5639}
+.nye-modal .nye-food-summary{padding:16px 18px}
+.nye-modal .nye-food-summary p{font-size:12px}

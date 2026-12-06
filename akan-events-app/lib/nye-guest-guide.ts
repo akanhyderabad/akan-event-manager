@@ -1,19 +1,21 @@
-// Guest-facing package details from the approved three-page NYE guest guide.
+// Guest-facing package details from the approved v8 NYE guest guide, 6 December 2026.
 // Prices stay in the editable sales catalog; historical orders use their own snapshots.
+export const foodInclusions = '3 vegetarian starters, 3 non-vegetarian starters, main course and desserts.';
+
 export const beveragePackages = [
   {
     id: 'imfl', name: 'IMFL', sections: 'Fan Pit Standing & General Standing',
     selections: [
-      { category: 'Whisky', brands: 'Black Dog or 100 Pipers' },
+      { category: 'Whisky', brands: '100 Pipers or Dewars White Label or Black & White' },
       { category: 'Vodka', brands: 'Smirnoff' },
-      { category: 'Gin', brands: 'Greater Than' },
+      { category: 'Gin', brands: 'Xclamation' },
       { category: 'Wine', brands: 'Sula Red & White' },
     ],
   },
   {
     id: 'gold', name: 'Gold', sections: 'A & Sofa Lounge',
     selections: [
-      { category: 'Whisky', brands: 'J.W. Black Label or Chivas Regal 12 Years' },
+      { category: 'Whisky', brands: 'J.W. Black Label 12 Years or Chivas Regal 12 Years or Dewars 12 Years' },
       { category: 'Vodka', brands: 'Absolut' },
       { category: 'Gin', brands: 'Bombay Sapphire' },
       { category: 'Wine', brands: 'J.C Red & White or A.G Red & White' },
@@ -22,9 +24,9 @@ export const beveragePackages = [
   {
     id: 'silver', name: 'Silver', sections: 'B & C Tables',
     selections: [
-      { category: 'Whisky', brands: "Ballantine's Finest or Red Label or Jameson" },
+      { category: 'Whisky', brands: "Ballantine's Finest or 100 Pipers 12 Years or Jameson" },
       { category: 'Vodka', brands: 'Absolut' },
-      { category: 'Gin', brands: 'Beefeater' },
+      { category: 'Gin', brands: 'Bombay Sapphire' },
       { category: 'Wine', brands: 'J.C Red & White or A.G Red & White' },
     ],
   },
@@ -35,7 +37,7 @@ export type BeveragePackageId = (typeof beveragePackages)[number]['id'];
 export const sharedBeverages = [
   { category: 'Rum', selections: 'Bacardi White Rum / Dark Rum' },
   { category: 'Brews', selections: 'Rice Lager / Cider / Witbier' },
-  { category: 'More to sip', selections: 'Cocktails & mocktails · Aerated drinks' },
+  { category: 'More to sip', selections: 'Cocktails & mocktails · Barman Special for IMFL · Aerated drinks' },
 ] as const;
 
 export const beverageAvailabilityNote = 'Brands shown are selections, subject to availability. Service includes any two whiskies, one vodka and one wine brand from the listed options.';

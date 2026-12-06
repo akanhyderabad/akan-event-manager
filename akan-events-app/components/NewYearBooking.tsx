@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TicketCatalog, TicketReceipt } from '@/lib/ticket-sales';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
-import { guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
+import { foodInclusions, guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
 import { BeverageGuide, guestGuidePath, PackageInfo, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
 
 type Checkout = { token: string; orderId: string; keyId: string; amount: number; currency: string; mode: string; expiresAt: number; status: string };
@@ -244,11 +244,11 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     <div inert={isOpen || undefined}>
       <nav className="nye-nav"><Link href="/" className="nye-brand" aria-label="AKAN events home"><Image src="/assets/Akan logo.svg" alt="AKAN" width={96} height={147} unoptimized loading="eager" /></Link><button type="button" className="nye-text-button" disabled={recovering} onClick={() => chooseExperience()}>{checkout ? 'Your booking ↗' : 'Tickets & tables ↗'}</button></nav>
       {catalog.mode === 'test' && <div className="nye-test">Test booking preview · Payments and passes in test mode are not valid for entry.</div>}
-      <section className="nye-hero"><div className="nye-hero-copy"><p className="nye-kicker">The final night. The first memory.</p><h1>{catalog.title}<span>{catalog.artist}</span></h1><p className="nye-intro">{catalog.description}</p><div className="nye-date">{date} IST<span>{catalog.venue}</span></div><button className="nye-button" disabled={recovering} onClick={() => chooseExperience()}>{bookingLabel} ↗</button><p className="nye-caption">31.12.2026 / Welcome 2027</p></div><div className="nye-poster"><Image src="/assets/new-year-2026-poster.png" width={1080} height={1350} unoptimized alt={`${catalog.artist} performing live at AKAN for NYE Revelry, 31 December 2026`} priority sizes="(max-width: 800px) 100vw, 46vw" /></div></section>
+      <section className="nye-hero"><div className="nye-hero-copy"><p className="nye-kicker">The final night. The first memory.</p><h1>{catalog.title}<span>{catalog.artist}</span></h1><p className="nye-intro">{catalog.description}</p><p className="nye-food-highlight"><strong>Unlimited food included</strong><span>{foodInclusions}</span></p><div className="nye-date">{date} IST<span>{catalog.venue}</span></div><button className="nye-button" disabled={recovering} onClick={() => chooseExperience()}>{bookingLabel} ↗</button><p className="nye-caption">31.12.2026 / Welcome 2027</p></div><div className="nye-poster"><Image src="/assets/new-year-2026-poster.png" width={1080} height={1350} unoptimized alt={`${catalog.artist} performing live at AKAN for NYE Revelry, 31 December 2026`} priority sizes="(max-width: 800px) 100vw, 46vw" /></div></section>
       <div className="nye-divider">LIVE MUSIC <span>✦</span> THE COUNTDOWN <span>✦</span> A NIGHT AT AKAN</div>
       <section id="tickets" className="nye-booking">
         <div className="nye-section-heading"><p className="nye-kicker">Make the night yours</p><h2>Choose your experience.</h2><p>Get close to the stage, join the crowd, or make a table your home for the night. Your section determines your beverage package.</p></div>
-        <div className="nye-guide-links"><a href="#beverages">Compare beverage packages ↓</a><a href="#venue">Explore the venue ↓</a><a href={guestGuidePath} download>Download the guest guide PDF ↓</a></div>
+        <div className="nye-guide-links"><a href="#beverages">Explore food & beverages ↓</a><a href="#venue">Explore the venue ↓</a><a href={guestGuidePath} download>Download the guest guide PDF ↓</a></div>
         {catalog.taxMode === 'inclusive' && <p className="nye-tax-note">All prices include taxes.</p>}
         {(['ticket', 'table'] as const).map(kind => <div className="nye-preview-group" key={kind}>
           <h3>{kind === 'ticket' ? 'Standing Tickets · Fan Pit & General' : 'Tables & Sofa Lounge'}</h3>
@@ -264,7 +264,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
         </div>)}
       </section>
       <section id="beverages" className="nye-guide-section nye-beverages" aria-labelledby="nye-beverage-title">
-        <div className="nye-section-heading"><p className="nye-kicker">Your NYE experience</p><h2 id="nye-beverage-title">Beverage packages.</h2><p>IMFL with Fan Pit Standing and General Standing, Gold with A Tables and the Sofa Lounge, and Silver with B and C Tables. Explore the brand selections below.</p></div>
+        <div className="nye-section-heading"><p className="nye-kicker">Your NYE experience</p><h2 id="nye-beverage-title">Food & beverages.</h2><p>IMFL with Fan Pit Standing and General Standing, Gold with A Tables and the Sofa Lounge, and Silver with B and C Tables. Explore the brand selections below.</p></div>
         <BeverageGuide />
       </section>
       <VenueGuide />
@@ -307,13 +307,13 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
                 </article>;
               })}</div>
               <p className="nye-caption">{taxCaption} Couple tickets admit 2 guests. Packages show their full guest capacity. A, B and C tables include chairs for half that capacity.</p>
-              <details className="nye-package-details"><summary>Explore beverage selections & exclusions</summary><BeverageGuide /></details>
+              <details className="nye-package-details"><summary>Explore food, beverages & exclusions</summary><BeverageGuide /></details>
               <details className="nye-floorplan"><summary>View the numbered venue layout ↗</summary><p className="nye-caption">Numbers identify the areas on the layout. Bookings are for a package category, without selecting a specific table or sofa number.</p><VenueLayout /></details>
               <a className="nye-guide-download" href={guestGuidePath} download>Download the guest guide PDF ↓</a>
               {unavailable && <p className="nye-alert" role="alert">Availability changed. Reduce any unavailable quantities before continuing.</p>}
             </> : <>
               <section className="nye-order-review"><div><h3>Your selection · {guests} {guests === 1 ? 'guest' : 'guests'}</h3><button type="button" className="nye-text-button" disabled={busy} onClick={() => setStep('tickets')}>Edit</button></div><div className="nye-summary">{selection.map(p => <p key={p.id}><span>{quantities[p.id]} × {p.name}<span className="nye-summary-capacity">{p.pax} {p.pax === 1 ? 'guest' : 'guests'} per {p.kind === 'ticket' ? 'ticket' : 'package'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</span><PackageInfo productId={p.id} /></span><strong>{money(p.pricePaise * quantities[p.id])}</strong></p>)}{tax > 0 && <p><span>Tax ({catalog.taxPercent}%)</span><strong>{money(tax)}</strong></p>}<p className="nye-total"><span>Total to pay</span><strong>{money(subtotal + tax)}</strong></p></div><p className="nye-caption">{taxCaption} Full payment at booking.</p></section>
-              {selectedPackageIds.length > 0 && <details className="nye-package-details nye-review-beverages"><summary>Review your beverage selections & exclusions</summary><BeverageGuide packageIds={selectedPackageIds} /></details>}
+              {selectedPackageIds.length > 0 && <details className="nye-package-details nye-review-beverages"><summary>Review your food, beverages & exclusions</summary><BeverageGuide packageIds={selectedPackageIds} /></details>}
               <div className="nye-details-form"><h3>Who’s joining us?</h3><p className="nye-caption">One contact for your group. No account needed.</p>
                 {([{ key: 'name', title: 'Full name', type: 'text', placeholder: 'Your full name', autocomplete: 'name', max: 100 }, { key: 'phone', title: 'Mobile number', type: 'tel', placeholder: '98765 43210', autocomplete: 'tel', max: 25 }, { key: 'email', title: 'Email address', type: 'email', placeholder: 'you@example.com', autocomplete: 'email', max: 200 }] as const).map(field => <label key={field.key} htmlFor={`nye-${field.key}`}>{field.title}<input id={`nye-${field.key}`} name={field.key} required disabled={busy} type={field.type} autoComplete={field.autocomplete} maxLength={field.max} placeholder={field.placeholder} value={contact[field.key]} aria-invalid={!!fieldErrors[field.key]} aria-describedby={fieldErrors[field.key] ? `nye-${field.key}-error` : field.key === 'phone' ? 'nye-phone-help' : undefined} onChange={e => { setContact({ ...contact, [field.key]: e.target.value }); setFieldErrors(previous => ({ ...previous, [field.key]: undefined })); }} />{fieldErrors[field.key] && <span className="nye-field-error" id={`nye-${field.key}-error`}>{fieldErrors[field.key]}</span>}{field.key === 'phone' && <span className="nye-caption" id="nye-phone-help">India (+91) by default. For other countries, include your country code.</span>}</label>)}
               </div>

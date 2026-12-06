@@ -82,10 +82,10 @@ test('explicit apply updates reviewed fields through the save/audit path and pre
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n, 1);
 });
 test('saved price discrepancies are reported and block apply without silently changing rates', t => {
-  const f = fixture(t); const c = f.read(); c.products[0].tiers[1].pricePaise = 650000;
+  const f = fixture(t); const c = f.read(); c.products[0].tiers[0].pricePaise = 650000;
   f.db.prepare('UPDATE ticket_sale_config SET config_json = ?').run(JSON.stringify(c));
   const dry = f.run(); assert.equal(dry.status, 0, dry.stderr);
-  assert.deepEqual(JSON.parse(dry.stdout).priceDiscrepancies, [{ productId: 'fan-stag', tierId: 'phase1', expectedPricePaise: 599900, actualPricePaise: 650000 }]);
+  assert.deepEqual(JSON.parse(dry.stdout).priceDiscrepancies, [{ productId: 'fan-stag', tierId: 'early', expectedPricePaise: 499900, actualPricePaise: 650000 }]);
   const result = f.apply(7); assert.equal(result.status, 1); assert.match(result.stderr, /prices differ/);
   assert.deepEqual(f.read(), c); assert.equal(fs.existsSync(path.join(f.dir, 'private-backups')), false);
 });

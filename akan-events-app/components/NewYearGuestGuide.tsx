@@ -1,14 +1,15 @@
 import Image from 'next/image';
-import { beveragePackages, beverageAvailabilityNote, beverageExclusionsNote, guideForProduct, sharedBeverages, standingAreaNote, venueSections, type BeveragePackageId } from '@/lib/nye-guest-guide';
+import { beveragePackages, beverageAvailabilityNote, beverageExclusionsNote, foodInclusions, guideForProduct, sharedBeverages, standingAreaNote, venueSections, type BeveragePackageId } from '@/lib/nye-guest-guide';
 
-const layoutPath = '/assets/new-year-2026-layout-v2.png';
-export const guestGuidePath = '/assets/akan-nye-guest-guide.pdf';
+const layoutPath = '/assets/new-year-2026-layout-v8.png';
+export const guestGuidePath = '/assets/akan-nye-guest-guide-v8.pdf';
 
 export function PackageInfo({ productId }: { productId: string }) {
   const guide = guideForProduct(productId);
   if (!guide) return null;
   return <span className="nye-package-info">
     {guide.standingOnly && <span className="nye-standing-badge">Standing only · No seating</span>}
+    <span className="nye-package-badge food">Unlimited food</span>
     <span className={`nye-package-badge ${guide.packageId}`}>{guide.packageName} beverages</span>
     {guide.range && <span className="nye-package-range">Layout: {guide.range}</span>}
   </span>;
@@ -17,6 +18,7 @@ export function PackageInfo({ productId }: { productId: string }) {
 export function BeverageGuide({ packageIds }: { packageIds?: readonly BeveragePackageId[] }) {
   const packages = packageIds ? beveragePackages.filter(item => packageIds.includes(item.id)) : beveragePackages;
   return <div className="nye-beverage-guide">
+    <div className="nye-food-summary"><strong>Unlimited food included in every package</strong><p>{foodInclusions}</p></div>
     <div className="nye-beverage-grid">
       {packages.map(item => <article className={`nye-beverage-card ${item.id}`} key={item.id}>
         <header><h3>{item.name}</h3><p>{item.sections}</p></header>
@@ -34,7 +36,7 @@ export function BeverageGuide({ packageIds }: { packageIds?: readonly BeveragePa
 export function VenueLayout() {
   return <figure className="nye-layout-figure">
     <a href={layoutPath} target="_blank" rel="noopener noreferrer" aria-label="Open the full-size first-floor venue layout in a new tab">
-      <Image src={layoutPath} unoptimized alt="First-floor guest layout: Sofa Lounge S1 to S3, A Tables A1 to A18, B Tables B1 to B16 and C Tables C1 to C20, with Fan Pit Standing, General Standing, stage, bar, walkway, lift and stairs. Indicative layout, not to scale." width={1697} height={2400} sizes="(max-width: 760px) 100vw, 660px" style={{ width: '100%', height: 'auto' }} />
+      <Image src={layoutPath} unoptimized alt="First-floor guest layout: Sofa Lounge S1 to S3, A Tables A1 to A18, B Tables B1 to B16 and C Tables C1 to C20, with Fan Pit Standing, General Standing, stage, bar, walkway, lift and stairs. Indicative layout, not to scale." width={941} height={1671} sizes="(max-width: 760px) 100vw, 660px" style={{ width: '100%', height: 'auto' }} />
     </a>
     <figcaption><span>Indicative layout · Not to scale</span><a href={layoutPath} target="_blank" rel="noopener noreferrer">Open full-size layout ↗</a></figcaption>
   </figure>;
