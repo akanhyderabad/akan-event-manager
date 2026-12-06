@@ -501,3 +501,62 @@ submitted. Operational records are in
 Rollback requires only restoring the public `current` link to the previous
 standing-label release and restarting `events-public.service`. Preserve the
 dashboard, shared database and all bookings.
+
+
+## 16) Guest guide v8 update (6 December 2026)
+
+Source `18c38560d49c58f3e6f53ec82998330a209a8c33` updates the public page,
+selection/review package information and saved campaign inclusions from the
+owner's `AKAN-NYE-Guest-Pricing-and-Layout-v8.pdf`. Every package includes unlimited
+food: 3 vegetarian starters, 3 non-vegetarian starters, main course and desserts.
+The IMFL, Gold and Silver brand lists and Barman Special note match v8. The
+original layout image extracted from the PDF clearly labels Fan Pit Standing
+and General Standing. Both the versioned and existing unversioned guest-guide
+download URLs serve the exact v8 PDF.
+
+Current Early Bird and fixed table/sofa prices match the PDF and were preserved.
+Later phases are unannounced in v8; the public Phase 1/2 comparison stays absent.
+The guest-guide review helper now validates only confirmed Early Bird and fixed
+prices, without changing the staff-managed future tiers. Existing order
+snapshots retain their original details.
+
+Both event services use `nye-20261206-guide-v8-18c3856` under their respective
+`/home/events.akanhyd.com/public-app/releases/` and
+`/home/events.akanhyd.com/app/releases/` directories. Releases preserve the
+existing Linux dependencies, environment settings and public asset prefix.
+The dashboard build used a private database copy; before activation, its `data`
+directory became an absolute link to `/home/events.akanhyd.com/shared/data`.
+The staging copy was moved into the private backup directory.
+
+An inclusions-only update was rehearsed against a private database copy and then
+applied through the actual `saveSaleConfig` and audit functions in an immediate
+transaction. Production advanced from revision 8 to **9**. Assertions verified
+that all other campaign fields, prices, capacity, shared settings and existing
+order snapshots stayed unchanged. Sales remain open, the active tier is Early
+Bird, and Razorpay remains in **live** mode.
+
+TypeScript and targeted public ESLint passed, both production builds passed,
+and all 17 existing ticketing/guest-details checks passed locally and on Linux.
+Normal-TLS checks verified the homepage, New Year page, ticket catalog, all 11
+referenced public assets, both PDF URLs and the new layout image. Desktop and
+390px browser checks confirmed the updated food, beverages, current prices,
+standing labels and floor plan, with no horizontal overflow. The browser held
+an existing booking, which was preserved. No order, payment or notification was
+submitted; payment capture and webhook fulfilment were not exercised.
+
+Private records are in
+`/root/akan-nye-backups/20261206-guide-v8-18c3856/`, including `release.json`,
+both build logs, `eventcover-before.db`, `live-config-result.json`, the rehearsed
+maintenance script and `config-before-1796555866980.json`.
+
+Verified SHA-256 values:
+
+- Both guest-guide PDFs: `40ef0eeb83b41c7cd02796ed54715416ede13ab5d1657bc9b1baee8e6aeb40f9`
+- Layout image: `a4ae2f25dec792d9b86d39170bc793bea54fd4fa95a47f5c406a748649b342bd`
+
+For code rollback, restore the public `current` link to
+`nye-20261205-current-prices-ca1c7ab` and the dashboard link to
+`nye-20261205-standing-2070ba9`, then restart their respective event services.
+Preserve the shared live database and all bookings. The new saved inclusions
+remain compatible with the previous code; do not restore a database backup as
+a routine code rollback.
