@@ -20,6 +20,13 @@ export function initTicketSalesSchema(db: Database.Database) {
       request_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES ticket_sale_orders(id),
       pax INTEGER NOT NULL, actor TEXT NOT NULL, created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS ticket_sale_whatsapp (
+      order_id TEXT PRIMARY KEY REFERENCES ticket_sale_orders(id),
+      state TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+      actor TEXT NOT NULL, message_id TEXT, error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ticket_sale_whatsapp_state ON ticket_sale_whatsapp(state, updated_at);
     CREATE TABLE IF NOT EXISTS ticket_sale_rate_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
   `);
   db.prepare('INSERT OR IGNORE INTO ticket_sale_config (id, config_json) VALUES (?, ?)')

@@ -128,7 +128,11 @@ test('settings require authentication and integration changes require the host',
   assert.equal(f.config.get('VENUE_NAME'), 'AKAN Hyderabad');
   assert.equal(f.config.get('INTERAKT_API_SECRET'), 'test-secret');
   assert.equal((await route.POST(request({ TNC_TEXT: 'Updated terms' }))).status, 200);
+  assert.equal((await route.POST(request({ AUTO_SEND_WHATSAPP_TICKET: '1', TICKET_PASS_TEMPLATE: 'akan_admission_ticket' }))).status, 403);
   f.state.role = 'host';
+  assert.equal((await route.POST(request({ AUTO_SEND_WHATSAPP_TICKET: '1', TICKET_PASS_TEMPLATE: '' }))).status, 400);
+  assert.equal((await route.POST(request({ TICKET_PASS_TEMPLATE: 'ticket_confirmed' }))).status, 400);
+  assert.equal((await route.POST(request({ AUTO_SEND_WHATSAPP_TICKET: '1', TICKET_PASS_TEMPLATE: 'akan_admission_ticket', TICKET_PASS_TEMPLATE_LANG: 'en' }))).status, 200);
   const saved = await route.POST(request({ INTERAKT_API_SECRET: 'replacement', WALLET_VOUCHER_TEMPLATE: 'cover_issued' }));
   assert.equal(saved.status, 200);
   assert.equal(saved.headers.get('cache-control'), 'private, no-store');

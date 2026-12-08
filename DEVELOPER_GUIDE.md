@@ -302,3 +302,50 @@ Run `node --test scripts/event-seo.test.cjs`, TypeScript, relevant ESLint checks
 and the public production build. Verify initial HTML, canonical/schema dates,
 sitemap, poster image, `/_publicapp` assets, and booking-dialog opening without
 creating a real booking or payment. Check responsive layouts separately.
+
+### Paid admission tickets over WhatsApp
+
+Admission ticket delivery is separate from cover vouchers. `ticket_sale_whatsapp`
+keeps one durable job per booking, inserted in the first captured-payment
+transaction when `AUTO_SEND_WHATSAPP_TICKET=1`. Only confirmed, unexpired live
+bookings qualify. Turning the setting on does not backfill historical bookings.
+The Node dashboard worker (startup instrumentation, opt-in environment
+`TICKET_WHATSAPP_WORKER=1`) checks the queue every five seconds; SQLite claims
+prevent concurrent checkout/webhook/worker sends. Payment responses do not wait
+for Interakt. Queue rows survive restart; interrupted sends become `uncertain`
+after two minutes and are never retried automatically. A failed/uncertain send
+cannot reverse a paid booking. Staff with Ticket Sales access may send/resend to
+the stored booking phone; revision checks, one-minute cooldown and an explicit
+Interakt-check acknowledgement protect repeated requests. Interakt acceptance is
+shown as acceptance, not confirmed delivery. No delivery webhook is implied.
+
+Host-only WhatsApp settings: `TICKET_PASS_TEMPLATE`, `TICKET_PASS_TEMPLATE_LANG`
+(default `en`), `AUTO_SEND_WHATSAPP_TICKET` (default off). Use a separately approved
+DOCUMENT-header template with six body values: guest name, snapshot event title,
+IST start date/time, booking ID, total guests, total paid in INR. No buttons.
+`akan_admission_ticket` was submitted in Interakt on 8 December 2026. Its body:
+
+```
+Hi {{1}}, your booking for {{2}} at AKAN Hyderabad is confirmed.
+
+Event: {{3}}
+Booking ID: {{4}}
+Guests: {{5}}
+Amount paid: INR {{6}}
+
+Your admission ticket PDF is attached. Please show its QR code at the entrance and keep the ticket private. Package details and entry terms are included in the PDF.
+```
+
+Footer: `For support, reply to this message.` The older `ticket_confirmed` text
+and `cover_issued` document templates describe cover credit and are rejected for
+admission tickets. Reuse the stored Interakt credential; never duplicate it in
+code. The provider uses full international phone digits for admission tickets.
+The attachment uses the existing secret-token PDF route through the public
+`/api/dashboard/ticket-sales/pass/[token]` proxy. Configure the canonical HTTPS
+`PUBLIC_BASE_URL`; local/private URLs are rejected. QR entry still requires
+staff authentication. No booking tokens or phone numbers are logged by the sender.
+
+Tests: `node --test scripts/ticket-sales.test.cjs scripts/wallet-voucher.test.cjs
+scripts/ticket-guest-details.test.cjs` in the dashboard, and
+`node --test scripts/ticket-checkout.test.cjs` in the public app. These use
+synthetic records and mocked Interakt; they send no customer messages.

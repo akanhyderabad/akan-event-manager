@@ -17,6 +17,7 @@ function fixture(t) {
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [state.now])); } static now() { return state.now; } }
   const fetch = async (url, options) => {
     state.requests.push({ url, options });
+    if (url.includes('api.interakt.ai')) { if (state.interaktReply) return state.interaktReply(); return Response.json({ result: true, id: 'synthetic-message' }); }
     if (url.endsWith('/orders')) { if (state.failCreate) return Response.json({ error: { description: 'Synthetic failure' } }, { status: 503 }); const b = JSON.parse(options.body); return Response.json({ id: `order_${state.requests.length}`, status: 'created', ...b }); }
     return Response.json(state.networkPayment);
   };
@@ -202,4 +203,85 @@ test('admin requires active authorised staff; passes require a secret token and 
   assert.equal((await staffPass.GET(null, { params: Promise.resolve({ id: o.id }) })).status, 401);
   f.state.role = 'host';
   assert.equal((await staffPass.GET(null, { params: Promise.resolve({ id: o.id }) })).status, 200);
+});
+
+function whatsappFixture(t) {
+  const f = fixture(t);
+  Object.assign(f.config, { RAZORPAY_MODE: 'live', RAZORPAY_KEY_ID: 'rzp_live_synthetic', INTERAKT_API_SECRET: 'synthetic', AUTO_SEND_WHATSAPP_TICKET: '1', TICKET_PASS_TEMPLATE: 'akan_admission_ticket', TICKET_PASS_TEMPLATE_LANG: 'en' });
+  const originalOrigin = process.env.PUBLIC_BASE_URL; process.env.PUBLIC_BASE_URL = 'https://events.example.test';
+  t.after(() => { if (originalOrigin === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = originalOrigin; });
+  return { ...f, wa: f.load('lib/ticket-whatsapp.ts'), sends: () => f.state.requests.filter(r => r.url.includes('api.interakt.ai')) };
+}
+test('captured payments enqueue once; concurrent workers send the stored PDF and exact ticket values once', async t => {
+  const f = whatsappFixture(t); const o = f.pending();
+  f.sales.captureSale(f.payment(o), 'checkout'); f.sales.captureSale(f.payment(o), 'webhook');
+  assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'queued');
+  await Promise.all([f.wa.drainTicketWhatsApp(), f.wa.drainTicketWhatsApp()]);
+  assert.equal(f.sends().length, 1);
+  const b = JSON.parse(f.sends()[0].options.body);
+  assert.equal(b.fullPhoneNumber, o.phone.slice(1)); assert.equal(b.phoneNumber, undefined);
+  assert.equal(b.template.name, 'akan_admission_ticket');
+  assert.deepEqual(b.template.headerValues, [`https://events.example.test/api/dashboard/ticket-sales/pass/${o.access_token}`]);
+  assert.deepEqual(b.template.bodyValues, ['Synthetic Guest', JSON.parse(o.snapshot_json).title, '31 Dec 2026, 9:00 pm IST', o.id, '1', '4,999.00']);
+  assert.equal(f.sales.saleReceipt(f.sales.saleOrder(o.id)).whatsapp.state, 'accepted');
+  assert.equal(JSON.stringify(f.state.audits).includes(o.access_token), false);
+  f.sales.captureSale(f.payment(o), 'webhook-retry'); await f.wa.drainTicketWhatsApp(); assert.equal(f.sends().length, 1);
+});
+test('late, unpaid, test and refunded bookings cannot send; enabling auto does not backfill old bookings', async t => {
+  const f = whatsappFixture(t); const unpaid = f.pending();
+  assert.match(f.wa.queueTicketWhatsApp(unpaid.id, 0, false, 'staff'), /confirmed/);
+  f.config.AUTO_SEND_WHATSAPP_TICKET = '0'; f.sales.captureSale(f.payment(unpaid), 'test');
+  f.config.AUTO_SEND_WHATSAPP_TICKET = '1'; f.sales.captureSale(f.payment(unpaid), 'retry');
+  assert.equal(f.wa.ticketWhatsAppStatus(unpaid.id).state, 'not_sent');
+  f.config.RAZORPAY_MODE = 'test'; f.config.RAZORPAY_KEY_ID = 'rzp_test_synthetic';
+  const testOrder = f.pending(); f.sales.captureSale(f.payment(testOrder), 'test'); assert.match(f.wa.queueTicketWhatsApp(testOrder.id, 0, false, 'staff'), /live/);
+  f.config.RAZORPAY_MODE = 'live'; f.config.RAZORPAY_KEY_ID = 'rzp_live_synthetic';
+  const refunded = f.pending(); f.sales.captureSale(f.payment(refunded), 'test'); f.sales.recordSaleRefund(refunded.id, 'upi', 'synthetic', 'Guest cancelled', 'staff');
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(refunded.id).state, 'cancelled');
+  const late = f.pending(); f.state.now = Date.parse('2027-01-01T03:00:00+05:30'); f.sales.captureSale(f.payment(late), 'late');
+  assert.equal(f.sales.saleOrder(late.id).status, 'attention'); assert.match(f.wa.queueTicketWhatsApp(late.id, 0, false, 'staff'), /confirmed/);
+  assert.equal(f.sends().length, 0);
+});
+test('timeout or interrupted sending is uncertain, never retried automatically and never loses payment', async t => {
+  const f = whatsappFixture(t); const o = f.pending(); f.sales.captureSale(f.payment(o), 'webhook');
+  f.state.interaktReply = () => { throw Error('timeout with secret URL'); };
+  await f.wa.drainTicketWhatsApp(); await f.wa.drainTicketWhatsApp();
+  assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'uncertain'); assert.equal(f.sends().length, 1); assert.equal(f.sales.saleOrder(o.id).status, 'confirmed');
+  assert.match(f.wa.queueTicketWhatsApp(o.id, 1, false, 'staff'), /Check Interakt/);
+  f.state.now += 61000; assert.equal(f.wa.queueTicketWhatsApp(o.id, 1, true, 'staff'), null);
+  assert.match(f.wa.queueTicketWhatsApp(o.id, 1, true, 'staff'), /changed/);
+  f.db.prepare("UPDATE ticket_sale_whatsapp SET state = 'sending', updated_at = ? WHERE order_id = ?").run(f.state.now - 121000, o.id);
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'uncertain'); assert.equal(f.sends().length, 1);
+});
+test('rejected sends require a deliberate retry; accepted messages require acknowledgement and cooldown', async t => {
+  const f = whatsappFixture(t); const o = f.pending(); f.sales.captureSale(f.payment(o), 'test');
+  f.state.interaktReply = () => Response.json({ message: 'private provider details' }, { status: 400 });
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'failed');
+  assert.equal(f.wa.ticketWhatsAppStatus(o.id).error.includes('private'), false);
+  f.state.now += 61000; assert.equal(f.wa.queueTicketWhatsApp(o.id, 1, false, 'staff'), null); f.state.interaktReply = null;
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'accepted');
+  assert.match(f.wa.queueTicketWhatsApp(o.id, 2, true, 'staff'), /minute/);
+  f.state.now += 61000; assert.match(f.wa.queueTicketWhatsApp(o.id, 2, false, 'staff'), /Check Interakt/);
+  assert.equal(f.wa.queueTicketWhatsApp(o.id, 2, true, 'staff'), null);
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.sends().length, 3);
+});
+test('configuration failures and local URLs cannot send; turning auto off pauses pending work', async t => {
+  const f = whatsappFixture(t); const o = f.pending(); f.sales.captureSale(f.payment(o), 'test');
+  f.config.AUTO_SEND_WHATSAPP_TICKET = '0'; await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'queued');
+  f.config.AUTO_SEND_WHATSAPP_TICKET = '1'; process.env.PUBLIC_BASE_URL = 'http://localhost:3001';
+  await f.wa.drainTicketWhatsApp(); assert.equal(f.wa.ticketWhatsAppStatus(o.id).state, 'failed'); assert.equal(f.sends().length, 0);
+  for (const origin of ['https://127.0.0.1', 'https://169.254.169.254', 'https://example.local', 'https://user:password@example.com']) { process.env.PUBLIC_BASE_URL = origin; assert.equal(f.wa.ticketMediaOrigin(), null); }
+  f.state.now += 61000; f.config.TICKET_PASS_TEMPLATE = 'ticket_confirmed'; process.env.PUBLIC_BASE_URL = 'https://events.example.test';
+  f.wa.queueTicketWhatsApp(o.id, 1, false, 'staff'); await f.wa.drainTicketWhatsApp(); assert.equal(f.sends().length, 0);
+});
+test('staff sends enforce permissions, same origin and stored recipient; request replays cannot resend', async t => {
+  const f = whatsappFixture(t); f.config.AUTO_SEND_WHATSAPP_TICKET = '0'; const o = f.pending(); f.sales.captureSale(f.payment(o), 'test');
+  const route = f.load('app/api/ticket-sales/admin/route.ts'); const body = { action: 'whatsapp', id: o.id, revision: 0, phone: '+12025550199' };
+  f.state.role = null; assert.equal((await route.POST(f.req(body))).status, 401);
+  f.state.role = 'captain'; assert.equal((await route.POST(f.req(body))).status, 403);
+  f.state.role = 'host'; assert.equal((await route.POST(f.req(body, { origin: 'https://other.example.test' }))).status, 403);
+  const response = await route.POST(f.req(body)); assert.equal(response.status, 200);
+  assert.equal((await response.json()).booking.whatsapp.state, 'accepted');
+  assert.equal(JSON.parse(f.sends()[0].options.body).fullPhoneNumber, o.phone.slice(1));
+  assert.equal((await route.POST(f.req(body))).status, 409); assert.equal(f.sends().length, 1);
 });

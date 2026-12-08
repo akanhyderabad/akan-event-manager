@@ -48,6 +48,9 @@ export default function WhatsAppSettingsPage() {
   const [passFormat, setPassFormat] = useState<'image' | 'pdf'>('image');
   const [voucherTemplate, setVoucherTemplate] = useState('');
   const [voucherLanguage, setVoucherLanguage] = useState('en');
+  const [autoSendTicket, setAutoSendTicket] = useState(false);
+  const [ticketTemplate, setTicketTemplate] = useState('');
+  const [ticketLanguage, setTicketLanguage] = useState('en');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -99,6 +102,9 @@ export default function WhatsAppSettingsPage() {
       setPassFormat(c.WALLET_PASS_FORMAT === 'pdf' ? 'pdf' : 'image');
       setVoucherTemplate(c.WALLET_VOUCHER_TEMPLATE || '');
       setVoucherLanguage(c.WALLET_VOUCHER_TEMPLATE_LANG || 'en');
+      setAutoSendTicket(c.AUTO_SEND_WHATSAPP_TICKET === '1');
+      setTicketTemplate(c.TICKET_PASS_TEMPLATE || '');
+      setTicketLanguage(c.TICKET_PASS_TEMPLATE_LANG || 'en');
       setLoaded(true);
     });
     refreshStatus();
@@ -121,6 +127,9 @@ export default function WhatsAppSettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           updates: {
+            AUTO_SEND_WHATSAPP_TICKET: autoSendTicket ? '1' : '0',
+            TICKET_PASS_TEMPLATE: ticketTemplate.trim(),
+            TICKET_PASS_TEMPLATE_LANG: ticketLanguage.trim() || 'en',
             INTERAKT_API_SECRET: apiSecret,
             INTERAKT_BUSINESS_PHONE: businessPhone,
             // Flip the OTP delivery channel together with credentials so the
@@ -398,6 +407,14 @@ This is an automated update.`}</pre>
           )}
         </div>
 
+        <section className="border-t border-slate-200 pt-4 space-y-3">
+          <h2 className="font-semibold">Paid admission tickets</h2>
+          <p className="text-sm text-slate-500">Send the QR ticket PDF to the booking’s WhatsApp number after full payment is confirmed. Existing bookings are sent only when staff choose Send in Ticket Sales.</p>
+          <label className="flex gap-2 items-center"><input type="checkbox" checked={autoSendTicket} onChange={e => setAutoSendTicket(e.target.checked)} /> Automatically send new confirmed live tickets</label>
+          <label className="block">Approved ticket document template<input className="input" value={ticketTemplate} onChange={e => setTicketTemplate(e.target.value)} placeholder="akan_admission_ticket" maxLength={100} /></label>
+          <label className="block">Template language<input className="input" value={ticketLanguage} onChange={e => setTicketLanguage(e.target.value)} placeholder="en" maxLength={10} /></label>
+          <p className="text-xs text-slate-500">Use a DOCUMENT header with six body values in order: guest name, event title, event date/time, booking ID, guest count, amount paid. No buttons. The cover voucher and older ticket_confirmed templates cannot be used for admission tickets. Enable only after Meta approval and the ticket delivery service are ready.</p>
+        </section>
         {error && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 text-rose-700 px-4 py-3 text-sm">
             {error}

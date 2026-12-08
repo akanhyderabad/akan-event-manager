@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 import { getDb } from './db';
+import { enqueueTicketWhatsApp, ticketWhatsAppStatus } from './ticket-whatsapp';
 import { getEvent } from './events';
 import { logAudit } from './audit';
 import { getRazorpayConfig } from './razorpay';
@@ -206,7 +207,9 @@ export function captureSale(payment: CapturedPayment, actor: string): SaleOrder 
     const status = capacity && Date.now() < Date.parse(snapshot.endsAt) ? 'confirmed' : 'attention';
     db.prepare('UPDATE ticket_sale_orders SET status = ?, gateway_payment_id = ?, paid_at = ? WHERE id = ?').run(status, payment.id, Date.now(), order.id);
     logAudit({ actor, action: `ticket_sale_${status}`, entityType: 'ticket_sale', entityId: order.id, details: { amountPaise: order.total_paise, paymentId: payment.id } });
-    return saleOrder(order.id)!;
+    const confirmed = saleOrder(order.id)!;
+    enqueueTicketWhatsApp(confirmed);
+    return confirmed;
   }).immediate();
 }
 export function saleReceipt(order: SaleOrder) {
@@ -214,7 +217,7 @@ export function saleReceipt(order: SaleOrder) {
     lines: JSON.parse(order.lines_json) as SaleLine[], event: JSON.parse(order.snapshot_json) as SaleSnapshot,
     subtotalPaise: order.subtotal_paise, taxPaise: order.tax_paise, totalPaise: order.total_paise,
     pax: order.pax, checkedInPax: order.checked_in_pax, expiresAt: order.expires_at, mode: order.mode,
-    paidAt: order.paid_at, paymentId: order.gateway_payment_id };
+    paidAt: order.paid_at, paymentId: order.gateway_payment_id, whatsapp: ticketWhatsAppStatus(order.id) };
 }
 export function checkInSale(id: string, pax: number, requestId: string, actor: string) {
   assert(/^[a-zA-Z0-9-]{20,80}$/.test(requestId), 'Invalid check-in request.');

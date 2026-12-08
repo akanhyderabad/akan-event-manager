@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllConfig, setConfig } from '@/lib/db';
+import { getAllConfig, getConfig, setConfig } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { requireRole } from '@/lib/auth';
 
@@ -38,6 +38,9 @@ const EDITABLE_KEYS = new Set([
   'META_TEST_EVENT_CODE',
   // Auto-send wallet pass over WhatsApp on issue (host-only WhatsApp sub-page)
   'AUTO_SEND_WHATSAPP_PASS',
+  'AUTO_SEND_WHATSAPP_TICKET',
+  'TICKET_PASS_TEMPLATE',
+  'TICKET_PASS_TEMPLATE_LANG',
   'WALLET_PASS_TEMPLATE',
   'WALLET_PASS_TEMPLATE_LANG',
   'WALLET_PASS_FORMAT',
@@ -97,7 +100,7 @@ const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
 // Integration sub-pages are host-only. Enforce that on the shared write API
 // too, even when a different role has an explicit grant to general Settings.
 const HOST_ONLY_KEYS = new Set([...EDITABLE_KEYS].filter((key) =>
-  /^(INTERAKT_|OTP_PROVIDER$|WHATSAPP_OTP_|RESERVEGO_|META_|AUTO_SEND_WHATSAPP_PASS$|WALLET_PASS_|WALLET_VOUCHER_|WALLET_VIEW_TOKEN_|RAZORPAY_)/.test(key),
+  /^(INTERAKT_|OTP_PROVIDER$|WHATSAPP_OTP_|RESERVEGO_|META_|AUTO_SEND_WHATSAPP_(PASS|TICKET)$|TICKET_PASS_|WALLET_PASS_|WALLET_VOUCHER_|WALLET_VIEW_TOKEN_|RAZORPAY_)/.test(key),
 ));
 
 function safeConfig(): Record<string, string> {
@@ -136,6 +139,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, message: 'Only the host can change integration settings.' }, { status: 403, headers: PRIVATE_HEADERS });
   }
 
+  if (Object.keys(updates).some(key => key === 'AUTO_SEND_WHATSAPP_TICKET' || key.startsWith('TICKET_PASS_'))) {
+    const template = String(updates.TICKET_PASS_TEMPLATE ?? getConfig('TICKET_PASS_TEMPLATE', '')).trim();
+    const language = String(updates.TICKET_PASS_TEMPLATE_LANG ?? getConfig('TICKET_PASS_TEMPLATE_LANG', 'en')).trim();
+    const auto = String(updates.AUTO_SEND_WHATSAPP_TICKET ?? getConfig('AUTO_SEND_WHATSAPP_TICKET', '0'));
+    if (!['0', '1'].includes(auto) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language) ||
+      (template && (!/^[a-z0-9_]{1,100}$/.test(template) || ['ticket_confirmed', 'cover_issued'].includes(template))) || (auto === '1' && !template)) {
+      return NextResponse.json({ ok: false, message: 'Use a separately approved admission ticket DOCUMENT template and a valid language before enabling ticket delivery.' }, { status: 400, headers: PRIVATE_HEADERS });
+    }
+  }
   const applied: Record<string, string> = {};
   const rejected: string[] = [];
   for (const [key, value] of Object.entries(updates)) {

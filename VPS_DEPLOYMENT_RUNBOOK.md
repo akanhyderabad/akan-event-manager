@@ -560,3 +560,29 @@ For code rollback, restore the public `current` link to
 Preserve the shared live database and all bookings. The new saved inclusions
 remain compatible with the previous code; do not restore a database backup as
 a routine code rollback.
+
+### Admission ticket WhatsApp release checklist
+
+Back up the existing shared SQLite database before releasing. This change adds
+only `ticket_sale_whatsapp` and its index; old orders and prices are untouched.
+Build both applications and preserve the public asset prefix/proxy. Set
+`TICKET_WHATSAPP_WORKER=1` only in the persistent dashboard's runtime environment,
+with canonical HTTPS `PUBLIC_BASE_URL`. Keep that flag unset in builds and
+preview environments. The worker uses the existing dashboard service, not a new
+process manager or public cron endpoint.
+
+Before enabling new-booking sends, verify `akan_admission_ticket` is Approved,
+Utility, English (`en`), DOCUMENT header, six body variables and no buttons in
+Interakt. In host Settings → WhatsApp save the template/language and enable
+`AUTO_SEND_WHATSAPP_TICKET`. Never reuse the cover template. Existing bookings
+remain unsent until a staff member explicitly chooses Send in Ticket Sales.
+Check queued/accepted/failed states on a consented test recipient; provider
+acceptance alone does not prove device delivery. No live payment is needed for
+code verification, and no historical customer batch should be sent.
+
+Rollback: disable automatic ticket delivery first; queued automatic jobs pause.
+Stop the worker (remove the runtime flag and restart) before reverting the
+release. Preserve the additive notification table and the current database;
+never restore an old full database over later purchases. On reactivation, only
+queued jobs resume; accepted, rejected and uncertain sends are not automatically
+replayed. Staff should check Interakt before resending an uncertain result.

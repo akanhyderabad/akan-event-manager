@@ -19,9 +19,11 @@ const INTERAKT_ENDPOINT = 'https://api.interakt.ai/v1/public/message/';
 
 export interface InteraktSendInput {
   /** Country code with leading +, e.g. "+91". */
-  countryCode: string;
+  countryCode?: string;
   /** Phone number WITHOUT country code, digits only, e.g. "9876543210". */
-  phoneNumber: string;
+  phoneNumber?: string;
+  /** Full international digits; use instead of countryCode + phoneNumber. */
+  fullPhoneNumber?: string;
   /** Approved template slug (case-sensitive). */
   templateName: string;
   /** Language code as approved by Meta (e.g. "en"). */
@@ -100,8 +102,7 @@ export async function sendInteraktTemplate(input: InteraktSendInput): Promise<In
 
   const auth = authHeader();
   const body: Record<string, unknown> = {
-    countryCode: input.countryCode,
-    phoneNumber: input.phoneNumber,
+    ...(input.fullPhoneNumber ? { fullPhoneNumber: input.fullPhoneNumber } : { countryCode: input.countryCode, phoneNumber: input.phoneNumber }),
     callbackData: input.callbackData ?? '',
     type: 'Template',
     template: {

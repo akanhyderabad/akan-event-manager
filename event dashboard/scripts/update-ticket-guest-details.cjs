@@ -43,6 +43,11 @@ function moduleLoader(db) {
     if (filename === path.join(sourceRoot, 'lib/events.ts')) return {
       getEvent: () => { throw new Error('Event access is not allowed in the closed-sales guest-details update.'); },
     };
+    // Price/guest-detail maintenance must never enqueue or send customer messages.
+    if (filename === path.join(sourceRoot, 'lib/ticket-whatsapp.ts')) return {
+      enqueueTicketWhatsApp: () => { throw new Error('Ticket notifications are disabled in this maintenance command.'); },
+      ticketWhatsAppStatus: () => { throw new Error('Ticket notifications are disabled in this maintenance command.'); },
+    };
     if (path.dirname(filename) !== path.join(sourceRoot, 'lib') || !allowed.has(path.basename(filename))) throw new Error('Unexpected maintenance dependency.');
     if (modules.has(filename)) return modules.get(filename).exports;
     const module = { exports: {} }; modules.set(filename, module);
