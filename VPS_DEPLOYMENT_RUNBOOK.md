@@ -586,3 +586,44 @@ release. Preserve the additive notification table and the current database;
 never restore an old full database over later purchases. On reactivation, only
 queued jobs resume; accepted, rejected and uncertain sends are not automatically
 replayed. Staff should check Interakt before resending an uncertain result.
+
+
+### Verified admission ticket deployment — 8 December 2026
+
+Both apps now use `nye-20261208-ticket-whatsapp-b85e212` under their existing
+release directories. Source commit:
+`b85e2128626573821a5470706dfde81856605efd`.
+Rollback targets are the prior `nye-20261206-guide-v8-18c3856` releases.
+Both production builds and all 46 relevant regression tests passed on Node 20,
+both locally and on the VPS. The local production preview also verified the
+startup worker and staff retry/status screen using an isolated synthetic booking
+with no messaging credential.
+
+The approved Interakt template is `akan_admission_ticket` (Utility, `en`,
+DOCUMENT, six body values, no buttons). Automatic delivery is enabled in the
+live host Settings → WhatsApp. The only persisted configuration changes were
+`AUTO_SEND_WHATSAPP_TICKET=1`, `TICKET_PASS_TEMPLATE=akan_admission_ticket`, and
+`TICKET_PASS_TEMPLATE_LANG=en`. Existing Interakt credentials and all campaign
+settings were verified unchanged. The queue was empty at activation; no
+historical customer messages were sent. A real recipient delivery test has not
+been performed.
+
+The dashboard service has a new drop-in:
+`/etc/systemd/system/events-akanhyd.service.d/40-ticket-whatsapp.conf`, setting
+`TICKET_WHATSAPP_WORKER=1` and canonical
+`PUBLIC_BASE_URL=https://events.akanhyd.com`. Both services are active, with zero
+restart loops and no ticket worker errors observed. Dashboard data still links
+to `/home/events.akanhyd.com/shared/data`. Database integrity passed.
+
+Private backup and verification directory:
+`/root/akan-nye-backups/20261208-ticket-whatsapp-b85e212` contains the consistent
+pre-release DB, previous release pointers, both build logs, isolated build data,
+and `release.json`. Activation health checks covered both loopback apps. Normal
+HTTPS checks confirmed the customer page, unchanged open/live ticket catalog,
+public prefixed assets and rejection of an unknown ticket PDF token.
+
+The Hostinger console independently verified the server ED25519 fingerprint as
+`SHA256:ENoF9sF4ZKdOehmkP6327gsYR9wvTFWJmJwmufg78jg`. Local key authentication
+was unavailable; deployment used the already authenticated Hostinger web console.
+Hostinger displayed a failed renewal payment due 9 December 2026; the owner was
+notified. No billing action was taken.

@@ -323,7 +323,7 @@ Host-only WhatsApp settings: `TICKET_PASS_TEMPLATE`, `TICKET_PASS_TEMPLATE_LANG`
 (default `en`), `AUTO_SEND_WHATSAPP_TICKET` (default off). Use a separately approved
 DOCUMENT-header template with six body values: guest name, snapshot event title,
 IST start date/time, booking ID, total guests, total paid in INR. No buttons.
-`akan_admission_ticket` was submitted in Interakt on 8 December 2026. Its body:
+`akan_admission_ticket` was submitted and approved in Interakt on 8 December 2026. Its body:
 
 ```
 Hi {{1}}, your booking for {{2}} at AKAN Hyderabad is confirmed.
