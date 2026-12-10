@@ -3,6 +3,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TicketCatalog, TicketReceipt } from '@/lib/ticket-sales';
+import { displayTicketProducts } from '@/lib/ticket-sales';
+import { trackTicketView, trackTicketCart, trackTicketCheckout, trackTicketPurchase } from '@/lib/ticket-marketing';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
 import { foodInclusions, guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
 import { BeverageGuide, guestGuidePath, PackageInfo, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
@@ -65,6 +67,9 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   const activeToken = useRef<string | null>(null);
   const receiptRef = useRef<TicketReceipt | null>(null);
   const checkoutRequest = useRef<{ fingerprint: string; key: string } | null>(null);
+  const viewed = useRef(false);
+  const checkoutTracked = useRef('');
+  const displayProducts = displayTicketProducts(catalog.products);
   const selection = catalog.products.filter(p => quantities[p.id] > 0);
   const selectedPackageIds = Array.from(new Set(selection.map(p => guideForProduct(p.id)?.packageId).filter((id): id is BeveragePackageId => !!id)));
   const subtotal = selection.reduce((n, p) => n + quantities[p.id] * p.pricePaise, 0);
@@ -79,8 +84,12 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     const current = reconcileTicketReceipt(receiptRef.current, incoming);
     receiptRef.current = current;
     setReceipt(current);
+    trackTicketPurchase(current);
     return current;
   }, []);
+  useEffect(() => {
+    if (!viewed.current && catalog.mode === 'live') { viewed.current = true; trackTicketView(catalog); }
+  }, [catalog]);
   const refreshStatus = useCallback(async (token: string): Promise<TicketReceipt> => {
     const d = await request('status', { token });
     if (activeToken.current !== token) throw new Error('This booking is no longer active.');
@@ -235,7 +244,18 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     finally { finishPaymentAction(); }
   }
   function chooseExperience(kind?: 'ticket' | 'table') { if (kind) setCategory(kind); setIsOpen(true); }
-  function updateQuantity(id: string, delta: number) { setQuantities(previous => ({ ...previous, [id]: Math.max(0, (previous[id] || 0) + delta) })); }
+  function updateQuantity(id: string, delta: number) {
+    setQuantities(previous => ({ ...previous, [id]: Math.max(0, (previous[id] || 0) + delta) }));
+    const product = catalog.products.find(p => p.id === id);
+    if (delta > 0 && product) trackTicketCart(catalog, product);
+  }
+  function proceed() {
+    if (!canProceed) return;
+    const lines = selection.map(p => ({ productId: p.id, quantity: quantities[p.id], pricePaise: p.pricePaise }));
+    const fingerprint = JSON.stringify([catalog.revision, lines, tax]);
+    if (checkoutTracked.current !== fingerprint) { trackTicketCheckout(catalog, lines, subtotal + tax); checkoutTracked.current = fingerprint; }
+    setError(''); setStep('details');
+  }
   const date = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const shortDate = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const bookingLabel = recovering ? 'Checking your booking…' : checkout ? 'View your booking' : 'Book tickets & tables';
@@ -251,9 +271,9 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
         <div className="nye-guide-links"><a href="#beverages">Explore food & beverages ↓</a><a href="#venue">Explore the venue ↓</a><a href={guestGuidePath} download>Download the guest guide PDF ↓</a></div>
         {catalog.taxMode === 'inclusive' && <p className="nye-tax-note">All prices include taxes.</p>}
         {(['ticket', 'table'] as const).map(kind => <div className="nye-preview-group" key={kind}>
-          <h3>{kind === 'ticket' ? 'Standing Tickets · Fan Pit & General' : 'Tables & Sofa Lounge'}</h3>
+          <h3>{kind === 'ticket' ? 'Standing Tickets · General & Fan Pit' : 'Tables & Sofa Lounge'}</h3>
           {kind === 'ticket' && <p className="nye-standing-note">{standingAreaNote}</p>}
-          <div className="nye-preview-grid">{catalog.products.filter(p => p.kind === kind).map(p => <article className="nye-product" key={p.id}>
+          <div className="nye-preview-grid">{displayProducts.filter(p => p.kind === kind).map(p => <article className="nye-product" key={p.id}>
             <div className="nye-product-top"><span>{p.tier}</span>{p.available === 0 && <span>Sold out</span>}</div>
             <h4>{p.name}</h4><p>{p.pax} {p.pax === 1 ? 'guest' : 'guests'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</p>
             <PackageInfo productId={p.id} />
@@ -304,7 +324,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
             {step === 'tickets' ? <>
               <div className="nye-category-switch" aria-label="Choose an experience">{(['ticket', 'table'] as const).map(kind => <button key={kind} type="button" aria-pressed={category === kind} onClick={() => setCategory(kind)}>{kind === 'ticket' ? 'Standing tickets' : 'Tables & Sofa Lounge'}{selection.some(p => p.kind === kind) ? ` (${selection.filter(p => p.kind === kind).reduce((n, p) => n + quantities[p.id], 0)})` : ''}</button>)}</div>
               {category === 'ticket' && <p className="nye-standing-note">{standingAreaNote}</p>}
-              <div className="nye-ticket-list">{catalog.products.filter(p => p.kind === category).map(p => {
+              <div className="nye-ticket-list">{displayProducts.filter(p => p.kind === category).map(p => {
                 const quantity = quantities[p.id] || 0;
                 return <article key={p.id} className={`nye-ticket-row${quantity ? ' selected' : ''}`}><div className="nye-ticket-info"><small>{p.tier}{p.available > 0 && p.available <= 5 ? ` · ${p.available} left` : ''}</small><h4>{p.name}</h4><p>{p.pax} {p.pax === 1 ? 'guest' : 'guests'} per {p.kind === 'ticket' ? 'ticket' : 'package'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</p><PackageInfo productId={p.id} /><strong>{money(p.pricePaise)}</strong>{quantity > p.available && <p className="nye-ticket-warning">Only {p.available} available. Reduce this quantity.</p>}</div>
                   {quantity ? <div className="nye-quantity" role="group" aria-label={`${p.name} quantity`}><button type="button" aria-label={`Remove one ${p.name}`} onClick={() => updateQuantity(p.id, -1)}>−</button><output aria-live="polite" aria-label={`${p.name} selected quantity`}>{quantity}</output><button type="button" aria-label={`Add one ${p.name}`} disabled={!catalog.salesOpen || quantity >= Math.min(10, p.available)} onClick={() => updateQuantity(p.id, 1)}>+</button></div> : <button type="button" className="nye-add" aria-label={`Add ${p.name}`} disabled={!catalog.salesOpen || p.available === 0} onClick={() => updateQuantity(p.id, 1)}>{p.available === 0 ? 'Sold out' : 'Add +'}</button>}
@@ -327,7 +347,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
               <p className="nye-caption">Pay securely with Razorpay. Your QR ticket is available to download after payment confirmation.</p>
             </>}
           </div>
-          <footer className="nye-modal-footer"><div aria-live="polite"><strong>{money(subtotal + tax)}</strong><p>{packages ? `${packages} ${packages === 1 ? 'package' : 'packages'} · ${guests} ${guests === 1 ? 'guest' : 'guests'}` : 'Choose tickets to continue'}</p>{tax > 0 && <small>Includes {money(tax)} tax</small>}</div>{step === 'tickets' ? <button key="proceed" className="nye-button" type="button" disabled={!canProceed} onClick={e => { e.preventDefault(); setError(''); setStep('details'); }}>Proceed →</button> : <button key="pay" className="nye-button" type="submit" disabled={!canProceed}>{busy ? 'Opening payment…' : `Pay ${money(subtotal + tax)} →`}</button>}</footer>
+          <footer className="nye-modal-footer"><div aria-live="polite"><strong>{money(subtotal + tax)}</strong><p>{packages ? `${packages} ${packages === 1 ? 'package' : 'packages'} · ${guests} ${guests === 1 ? 'guest' : 'guests'}` : 'Choose tickets to continue'}</p>{tax > 0 && <small>Includes {money(tax)} tax</small>}</div>{step === 'tickets' ? <button key="proceed" className="nye-button" type="button" disabled={!canProceed} onClick={e => { e.preventDefault(); proceed(); }}>Proceed →</button> : <button key="pay" className="nye-button" type="submit" disabled={!canProceed}>{busy ? 'Opening payment…' : `Pay ${money(subtotal + tax)} →`}</button>}</footer>
         </form>}
       </div>
     </div>}

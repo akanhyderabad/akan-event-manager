@@ -212,6 +212,28 @@ function whatsappFixture(t) {
   t.after(() => { if (originalOrigin === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = originalOrigin; });
   return { ...f, wa: f.load('lib/ticket-whatsapp.ts'), sends: () => f.state.requests.filter(r => r.url.includes('api.interakt.ai')) };
 }
+test('scanning opens the existing booking without checking in, sending or changing its balance', async t => {
+  const f = fixture(t); f.config.RAZORPAY_MODE = 'live'; f.config.RAZORPAY_KEY_ID = 'rzp_live_synthetic';
+  const o = f.pending(); f.sales.captureSale(f.payment(o), 'test');
+  const route = f.load('app/api/ticket-sales/admin/route.ts');
+  const parse = f.load('lib/ticket-qr.ts').extractTicketToken;
+  const token = parse(`https://events.akanhyd.com/admin/ticket-sales?ticket=${o.access_token}`);
+  const before = f.sales.saleOrder(o.id);
+  const result = await route.POST(f.req({ action: 'lookup', token }));
+  assert.equal(result.status, 200);
+  const booking = (await result.json()).booking;
+  assert.equal(booking.id, o.id); assert.equal(booking.checkedInPax, 0); assert.equal(booking.status, 'confirmed');
+  assert.deepEqual(f.sales.saleOrder(o.id), before);
+  assert.equal(f.state.requests.length, 0);
+  assert.equal((await route.POST(f.req({ action: 'lookup', token: 'b'.repeat(64) }))).status, 404);
+  f.state.role = null; assert.equal((await route.POST(f.req({ action: 'lookup', token }))).status, 401);
+  if (process.env.AKAN_QA_FIXTURE) {
+    // Opt-in disposable UI fixture: synthetic guest only, with no provider credentials.
+    await f.db.backup(process.env.AKAN_QA_FIXTURE);
+    fs.writeFileSync(`${process.env.AKAN_QA_FIXTURE}.json`, JSON.stringify({ catalog: f.sales.publicSaleCatalog(), token }));
+  }
+});
+
 test('captured payments enqueue once; concurrent workers send the stored PDF and exact ticket values once', async t => {
   const f = whatsappFixture(t); const o = f.pending();
   f.sales.captureSale(f.payment(o), 'checkout'); f.sales.captureSale(f.payment(o), 'webhook');

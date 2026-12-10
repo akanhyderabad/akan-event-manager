@@ -11,3 +11,9 @@ export type TicketReceipt = {
   event: Pick<TicketCatalog, 'title' | 'artist' | 'startsAt' | 'venue' | 'inclusions' | 'terms' | 'cancellationPolicy' | 'supportPhone'>;
   lines: { productId: string; name: string; tier: string; quantity: number; pax: number; pricePaise: number }[];
 };
+
+/** Presentation only: General Standing first; preserve table order and catalog data. */
+export function displayTicketProducts(products: TicketCatalog['products']) {
+  const priority: Record<string, number> = { 'standing-stag': 0, 'standing-couple': 1, 'fan-stag': 2, 'fan-couple': 3 };
+  return [...products].sort((a, b) => (priority[a.id] ?? 4) - (priority[b.id] ?? 4));
+}

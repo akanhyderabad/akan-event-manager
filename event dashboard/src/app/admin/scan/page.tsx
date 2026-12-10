@@ -30,12 +30,14 @@ import {
   ReservationSummaryCard,
   type ReservationLedger,
 } from '@/components/ReservationSummaryCard';
+import { canAccessPageId } from '@/lib/permissions';
 import type { UserRole } from '@/lib/roles';
 
 interface Me {
   id: string;
   name: string;
   role: UserRole;
+  permissions?: string[] | null;
 }
 
 interface QrResolveResponse {
@@ -254,6 +256,8 @@ function ScanClient() {
       <p className="text-xs text-slate-500 mt-1">
         One QR per reservation — check in guests at the door or redeem cover at the table.
       </p>
+
+      {me && canAccessPageId(me.role, me.permissions ?? null, 'ticket-sales') && <Link href="/admin/ticket-sales" className="btn btn-secondary w-full mt-4">New Year bookings · Scan & check-in ↗</Link>}
 
       {/* Scanner CTA — primary action on the empty state */}
       {!ledger && (

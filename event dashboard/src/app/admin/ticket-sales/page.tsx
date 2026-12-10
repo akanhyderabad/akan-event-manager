@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SaleConfig, SaleLine, SaleSnapshot } from '@/lib/ticket-sales-types';
 import type { TicketWhatsAppStatus } from '@/lib/ticket-whatsapp';
+import { TicketQrScanner } from '@/components/TicketQrScanner';
+import { extractTicketToken } from '@/lib/ticket-qr';
 import './ticket-sales.css';
 
 type Booking = { whatsapp: TicketWhatsAppStatus; id: string; status: string; name: string; phone: string; email: string; lines: SaleLine[]; event: SaleSnapshot; totalPaise: number; pax: number; checkedInPax: number; mode: string; paidAt: number | null; paymentId: string | null; refund?: { method: string; reference: string; reason: string } | null };
@@ -16,14 +18,28 @@ export default function TicketSalesPage() {
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [tab, setTab] = useState<'setup' | 'bookings'>('setup');
   const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Booking | null>(null); const [pax, setPax] = useState(1);
   const [checkedInterakt, setCheckedInterakt] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const selectedPanel = useRef<HTMLElement>(null);
   const [refund, setRefund] = useState({ method: 'upi', reference: '', reason: '', paid: false });
   const acting = useRef(false);
   const checkinRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const refresh = useCallback(async () => { const d = await api(); setData(d); setConfig(d.config); setSelected(current => current ? d.orders.find((o: Booking) => o.id === current.id) || current : null); }, []);
+  const lookupTicket = useCallback(async (token: string) => {
+    setScannerOpen(false); setTab('bookings'); setSelected(null); setMessage(''); setLookingUp(true);
+    setPax(1); setCheckedInterakt(false); checkinRequest.current = null;
+    setRefund({ method: 'upi', reference: '', reason: '', paid: false });
+    try {
+      if (!extractTicketToken(token)) throw new Error('This is not a valid admission ticket QR.');
+      const result = await api({ action: 'lookup', token }); setSelected(result.booking);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not open this booking. Please scan again.'); }
+    finally { setLookingUp(false); }
+  }, []);
   useEffect(() => { void refresh().catch(e => setMessage(e.message));
     const ticket = new URLSearchParams(window.location.search).get('ticket');
-    if (ticket) { setTab('bookings'); void api({ action: 'lookup', token: ticket }).then(d => setSelected(d.booking)).catch(e => setMessage(e.message)); window.history.replaceState({}, '', window.location.pathname); }
-  }, [refresh]);
+    if (ticket) { void lookupTicket(ticket); window.history.replaceState({}, '', window.location.pathname); }
+  }, [refresh, lookupTicket]);
+  useEffect(() => { if (selected) { selectedPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); selectedPanel.current?.focus({ preventScroll: true }); } }, [selected]);
   async function act(body: unknown, success: string) {
     if (acting.current) return;
     acting.current = true;
@@ -44,7 +60,9 @@ export default function TicketSalesPage() {
     <header><div><p className="eyebrow">31 December 2026 · Welcome 2027</p><h1>New Year Ticket Sales</h1><p>Full payment at booking. Tickets and table packages have their own inventory.</p></div><a href="/admin/settings/razorpay">Razorpay settings ↗</a></header>
     <div className="sale-stats">{[['Collected', money(live.collected)], ['Refunded', money(live.refunded)], ['Net collected', money(live.net)], ['Confirmed guests', live.confirmedPax], ['Needs attention', live.attention]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     {(test.collected > 0 || test.attention > 0) && <p>Test payments: {money(test.collected)} · {test.confirmedPax} test guests. Excluded from live totals.</p>}
-    <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button></nav>
+    <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
+    {lookingUp && <p role="status">Opening booking…</p>}
+    {scannerOpen && <TicketQrScanner onDetected={token => void lookupTicket(token)} onClose={() => setScannerOpen(false)} />}
     {message && <p className="sale-message" role="status">{message}</p>}
     {tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
       <section><h2>Promotion & sales</h2><p>Draft rates are from the main Ram Miryala sheet. Review them before publishing. Phase changes are manual; table prices stay fixed.</p>
@@ -64,10 +82,10 @@ export default function TicketSalesPage() {
       <section><h2>Inclusions, taxes & policies</h2><div className="sale-fields"><label>Tax treatment<select value={config.taxMode} onChange={e => field('taxMode', e.target.value)}><option value="unconfirmed">Not confirmed</option><option value="inclusive">Prices include taxes</option><option value="exclusive">Add tax to prices</option></select></label><label>Tax rate (%)<input type="number" min="0" max="100" step="0.01" value={config.taxPercent} onChange={e => field('taxPercent', Number(e.target.value))} /></label></div>
         {(['inclusions','terms','cancellationPolicy'] as const).map(key => <label key={key}>{({ inclusions: 'Food, drink & package inclusions', terms: 'Entry terms & age requirements', cancellationPolicy: 'Cancellation & refund policy' })[key]}<textarea rows={4} value={config[key]} onChange={e => field(key, e.target.value)} /></label>)}
       </section><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
-    </form> : <section><h2>Bookings & check-in</h2><p>Scan the pass with a phone camera to open its booking, or find the guest below. Check-in is available from four hours before the event.</p><input aria-label="Find booking" placeholder="Name, phone, booking ID or status" value={search} onChange={e => setSearch(e.target.value)} />
+    </form> : <section><h2>Bookings & check-in</h2><p>Use Scan booking QR above to open the guest’s admission pass, or find the guest below. Check-in is available from four hours before the event.</p><input aria-label="Find booking" placeholder="Name, phone, booking ID or status" value={search} onChange={e => setSearch(e.target.value)} />
       <div className="sale-table-wrap"><table><thead><tr><th>Guest</th><th>Packages</th><th>Paid</th><th>Status</th><th>WhatsApp</th><th>Guests in</th><th /></tr></thead><tbody>{orders.map(o => <tr key={o.id}><td>{o.name}<small>{o.phone}<br />{o.id}{o.mode === 'test' ? ' · TEST' : ''}</small></td><td>{o.lines.map(l => `${l.quantity} × ${l.name}`).join(', ')}</td><td>{o.paidAt ? money(o.totalPaise) : 'Awaiting payment'}</td><td>{o.status}</td><td>{o.whatsapp.state.replaceAll("_", " ")}</td><td>{o.checkedInPax}/{o.pax}</td><td><button onClick={() => { setSelected(o); setCheckedInterakt(false); setRefund({ method: 'upi', reference: '', reason: '', paid: false }); }}>View</button></td></tr>)}</tbody></table></div>
     </section>}
-    {selected && <section className="sale-selected"><button className="close" onClick={() => setSelected(null)}>Close</button><h2>{selected.name}</h2><p>{selected.id} · {selected.status} {selected.mode === 'test' ? '· TEST' : ''}</p><p>{selected.phone} · {selected.email}</p><ul>{selected.lines.map(l => <li key={l.productId}>{l.quantity} × {l.name} · {l.quantity * l.pax} guests · {money(l.quantity * l.pricePaise)}</li>)}</ul><p>{selected.paidAt ? `Paid ${money(selected.totalPaise)} · ${selected.paymentId}` : 'Payment pending'} · {selected.checkedInPax}/{selected.pax} guests checked in</p>
+    {selected && <section ref={selectedPanel} tabIndex={-1} className="sale-selected"><button className="close" onClick={() => setSelected(null)}>Close</button><h2>{selected.name}</h2><p>{selected.id} · {selected.status} {selected.mode === 'test' ? '· TEST' : ''}</p><p>{selected.phone} · {selected.email}</p><ul>{selected.lines.map(l => <li key={l.productId}>{l.quantity} × {l.name} · {l.quantity * l.pax} guests · {money(l.quantity * l.pricePaise)}</li>)}</ul><p>{selected.paidAt ? `Paid ${money(selected.totalPaise)} · ${selected.paymentId}` : 'Payment pending'} · {selected.checkedInPax}/{selected.pax} guests checked in</p>
       {selected.status === 'confirmed' && <p><a href={`/api/ticket-sales/admin/pass/${selected.id}`} rel="noreferrer">Download guest QR pass ↓</a></p>}
       {selected.status === 'confirmed' && selected.mode === 'live' && <div className="sale-whatsapp">
         <h3>WhatsApp ticket</h3>

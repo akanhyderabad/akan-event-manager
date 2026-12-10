@@ -170,7 +170,7 @@ A push to `origin/main` does not deploy these services. No GitHub Actions deploy
 2. Inspect the current systemd units with `systemctl cat events-public.service events-akanhyd.service`, their working directories, Node version, `readlink -f` results for each `current` and dashboard `data`, and the OLS vhost. Record existing release targets for rollback. Do not assume a relative symlink depth from this document.
 3. Take a consistent SQLite backup using SQLite's backup API or the CLI `.backup` command into a private backup location, then check the backup with `PRAGMA integrity_check`. Do not copy only the live `.db` while WAL writes are active. Preserve env/config and any other persistent state discovered during preflight; never put backups or credentials in Git.
 4. Review `src/lib/db.ts` schema initialization/migrations against the existing DB. Starting new dashboard code can migrate data immediately. Validate on a private staging copy first; confirm whether old code remains compatible with the migrated schema.
-5. Review public Meta test-code fallback and dashboard test-event settings before production. Document any unresolved release blockers; a successful compile is not payment/QR/integration verification.
+5. Review public Meta production/test guards and dashboard test-event settings before production. Document any unresolved release blockers; a successful compile is not payment/QR/integration verification.
 
 ### Prepare releases without replacing the running version
 
@@ -627,3 +627,15 @@ The Hostinger console independently verified the server ED25519 fingerprint as
 was unavailable; deployment used the already authenticated Hostinger web console.
 Hostinger displayed a failed renewal payment due 9 December 2026; the owner was
 notified. No billing action was taken.
+
+### New Year Pixel, scanner and ordering release requirements
+
+Deploy both apps using the existing Linux dependencies, public `/_publicapp`
+asset prefix and shared dashboard data link. No database migration, campaign
+setting or credential change is required for this release. Preserve the existing
+WhatsApp worker drop-in and automatic ticket-delivery settings. The public build
+ignores `NEXT_PUBLIC_META_TEST_EVENT_CODE` in production; the existing dashboard
+CAPI configuration is unaffected. Verify General Standing first in cards and
+checkout and the new **Scan booking QR** button. Exercise lookup with synthetic
+data locally; do not check in a real guest or submit a real payment during release
+checks. A code rollback uses the prior current symlinks; never restore an old DB.

@@ -268,7 +268,7 @@ For functional changes, use a staging/disposable database and test the affected 
 - Preserve signed-token purpose separation and stable signing configuration across releases. Rotating signing material can invalidate outstanding guest links.
 - Verify Razorpay signatures and idempotency before mutating ledgers. Provider retries must not create duplicate credits/reservations or notifications.
 - Reservation QR/PDF URLs contain signed tokens; keep them out of logs, examples, and public caches. Test printable/downloaded passes and actual scans, not just response status.
-- Browser Pixel and Meta CAPI must agree on custom event names and deduplication IDs. Review `NEXT_PUBLIC_META_TEST_EVENT_CODE` and dashboard `META_TEST_EVENT_CODE` (DB config). The current public layout has a hardcoded test-code fallback; inspect it before a production release rather than assuming an empty env value disables testing.
+- Browser Pixel and Meta CAPI must agree on custom event names and deduplication IDs. Review `NEXT_PUBLIC_META_TEST_EVENT_CODE` and dashboard `META_TEST_EVENT_CODE` (DB config). The public layout now suppresses test-event codes in production and only initializes the direct Pixel on events.akanhyd.com (or an explicitly configured development test). Dashboard CAPI test settings are separate; inspect them before changing legacy reservation tracking.
 - SMTP, Razorpay, WhatsApp, ReserveGo, Meta, and webhook configuration must stay private. Inspect environment and DB-based config through approved channels; never commit real keys. Review existing hardcoded integration defaults before using them for a new environment.
 
 ## GitHub and release workflow
@@ -349,3 +349,35 @@ Tests: `node --test scripts/ticket-sales.test.cjs scripts/wallet-voucher.test.cj
 scripts/ticket-guest-details.test.cjs` in the dashboard, and
 `node --test scripts/ticket-checkout.test.cjs` in the public app. These use
 synthetic records and mocked Interakt; they send no customer messages.
+
+## New Year tracking and admission scanner (10 December 2026)
+
+The existing public Meta Pixel `1042947530519538` tracks the New Year funnel:
+`ViewContent`, `AddToCart`, `InitiateCheckout` and `Purchase`. Ticket events use
+`trackSingle` so an unrelated tag installed by GTM cannot receive them. Purchase
+uses a server-confirmed, live, paid receipt, integer-paise totals converted to INR,
+and stable event ID `ticket-sale:<booking ID>`. It excludes pending, attention,
+refunded, test and receipts older than 24 hours. An in-tab set and bounded local
+storage prevent repeat events from status polling, verification and reloads.
+No guest name, phone, email, payment ID or private QR token is included. Browser
+blocking/storage clearing can still affect measurement; this ticket flow does
+not add CAPI delivery or change the existing reservation CAPI. Local previews
+do not emit live ticket events. Production no longer injects a test-event code.
+
+New Year Ticket Sales has an explicit **Scan booking QR** button, also discoverable
+from Operations → Scan for staff with Ticket Sales access. It accepts the existing
+HTTPS admission QR URL or bare 64-character token, looks up the booking through
+the authenticated API and scrolls to its details. It never navigates to a scanned
+arbitrary URL or checks in automatically. Existing role grants, check-in window,
+partial guest counts, replay protection and payment/refund checks stay in force.
+The camera loads on demand, prefers the rear camera and is released on close,
+detection or a pending startup that finishes after closure. Camera denial has a
+manual QR-link fallback. Existing issued PDFs remain valid without regeneration.
+
+General Standing Stag/Couple precede Fan Pit Stag/Couple in both public cards
+and the selector. This is display ordering only; no prices, stock, saved catalog
+or historical orders are changed.
+
+Checks: public `scripts/ticket-marketing.test.cjs` and `ticket-checkout.test.cjs`;
+dashboard `scripts/ticket-qr.test.cjs`, `ticket-sales.test.cjs`,
+`ticket-guest-details.test.cjs` and `wallet-voucher.test.cjs`, plus both builds.
