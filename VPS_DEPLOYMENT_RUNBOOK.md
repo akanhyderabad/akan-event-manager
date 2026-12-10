@@ -747,3 +747,42 @@ Rollback only the two code symlinks to the prior targets and restart the event
 services. Retain the shared SQLite database and additive coupon tables. Stored
 payment amounts remain valid, but the preceding release omits coupon entry,
 management and discount breakdowns; prefer a forward fix once coupons are used.
+
+### Website analytics — 10 December 2026
+
+Analytics source `92ed3e9` adds the New Year Ticket Sales Analytics tab, bounded
+first-party homepage/New Year activity collection, India date filters, daily
+counts and verified live booking/refund totals. The schema is additive:
+`ticket_web_visits`, `ticket_web_analytics_meta` and two read indexes. New traffic
+starts after release; historical paid booking totals use existing order records.
+
+Dashboard release: `/home/events.akanhyd.com/app/releases/nye-20261210-analytics-92ed3e9`.
+Initial paired release backup/logs: `/root/akan-nye-backups/20261210-analytics-92ed3e9`.
+Both apps built on Linux/Node 20 and the dashboard passed 53 regression checks.
+The schema was tested on a private consistent database backup before activation;
+a fresh backup was taken before switching the code pointers. Existing settings,
+coupons, order amounts and guest check-in counts were verified preserved.
+
+Production-only proxy detail: OpenLiteSpeed appends an identical `Origin` header,
+so Next's header value can be `https://events.akanhyd.com, https://events.akanhyd.com`.
+The public route normalizes only identical copies and forwards one validated
+origin, retaining cross-site and conflicting-origin rejection. Include a real
+HTTPS request in tracking health checks; loopback alone does not reproduce this.
+The first proxy correction `eca9523` failed this check and its public code pointer
+was automatically rolled back, keeping the shared database and dashboard intact.
+
+Final public release: `/home/events.akanhyd.com/public-app/releases/nye-20261210-analytics-6594d9c`.
+Public correction backup/logs: `/root/akan-nye-backups/20261210-analytics-6594d9c`.
+Its production build and all 29 public regression checks passed. The real HTTPS
+tracking probe passed before activation completed. Browser verification then
+recorded one homepage visit, one New Year page visit, one cart opening and one
+checkout visit, all visible after refreshing the admin Analytics tab. Historical
+paid booking totals stayed unchanged. No order, payment or WhatsApp message was
+created during this verification. These few verification visits remain in the
+traffic report.
+
+To roll back the entire analytics feature, restore both code pointers to their
+respective `nye-20261210-coupons-9af830f` releases and restart the two event services.
+Keep the shared database and additive analytics tables. Prefer a forward fix for
+the public tracking proxy: the earlier analytics public builds reject traffic
+behind the live reverse proxy.

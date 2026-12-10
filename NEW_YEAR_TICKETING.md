@@ -276,3 +276,9 @@ Schema adds `ticket_web_visits` (unique visit/page/kind),
 Back up the shared SQLite DB before deployment, validate schema on a copy, then
 release both apps. No new secrets, environment variables or dependencies are
 required. Roll back code pointers only; retain these additive tables and data.
+
+The live OpenLiteSpeed proxy can append a second, identical `Origin` header.
+The public tracking proxy accepts repeated identical origins only, rejects mixed
+origins, and forwards one validated origin to the dashboard. Verify tracking
+through the real HTTPS domain as well as loopback when releasing changes; direct
+loopback requests do not reproduce this header behavior.
