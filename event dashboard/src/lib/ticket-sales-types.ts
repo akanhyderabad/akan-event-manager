@@ -11,6 +11,9 @@ export type SaleConfig = {
 };
 export type SaleLine = { productId: string; tierId: string; name: string; tier: string; kind: string; quantity: number; pax: number; pricePaise: number };
 export type SaleSnapshot = { title: string; artist: string; startsAt: string; endsAt: string; venue: string; inclusions: string; cancellationPolicy: string; terms: string; taxMode: string; taxPercent: number; supportPhone: string };
+export type SaleCoupon = { code: string; type: 'percentage' | 'fixed'; value: number; scope: 'standing' | 'tables' | 'both'; expiresAt: number; active: boolean; revision: number };
+// value is basis points for percentage coupons, paise for fixed coupons.
+export type SaleDiscount = SaleCoupon & { amountPaise: number; eligibleSubtotalPaise: number };
 export type SaleOrder = {
   id: string; access_token: string; event_id: string; request_key: string; request_hash: string;
   name: string; phone: string; email: string; lines_json: string; snapshot_json: string;

@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SaleConfig, SaleLine, SaleSnapshot } from '@/lib/ticket-sales-types';
 import type { TicketWhatsAppStatus } from '@/lib/ticket-whatsapp';
+import { TicketCoupons } from '@/components/TicketCoupons';
 import { TicketQrScanner } from '@/components/TicketQrScanner';
 import { extractTicketToken } from '@/lib/ticket-qr';
 import { ticketCheckInWindow } from '@/lib/ticket-checkin';
 import './ticket-sales.css';
 
-type Booking = { whatsapp: TicketWhatsAppStatus; id: string; status: string; name: string; phone: string; email: string; lines: SaleLine[]; event: SaleSnapshot; totalPaise: number; pax: number; checkedInPax: number; mode: string; paidAt: number | null; paymentId: string | null; refund?: { method: string; reference: string; reason: string } | null };
+type Booking = { discountPaise?: number; coupon?: { code: string; amountPaise: number } | null; whatsapp: TicketWhatsAppStatus; id: string; status: string; name: string; phone: string; email: string; lines: SaleLine[]; event: SaleSnapshot; totalPaise: number; pax: number; checkedInPax: number; mode: string; paidAt: number | null; paymentId: string | null; refund?: { method: string; reference: string; reason: string } | null };
 type Data = { config: SaleConfig; issues: string[]; usage: Record<string, number>; orders: Booking[]; events: { id: string; name: string; status: string }[]; totals: { mode: string; collected: number; refunded: number; net: number; confirmedPax: number; attention: number }[] };
 const money = (p: number) => `₹${(p / 100).toLocaleString('en-IN')}`;
 async function api(body?: unknown) {
@@ -16,7 +17,7 @@ async function api(body?: unknown) {
 }
 export default function TicketSalesPage() {
   const [data, setData] = useState<Data | null>(null); const [config, setConfig] = useState<SaleConfig | null>(null);
-  const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [tab, setTab] = useState<'setup' | 'bookings'>('setup');
+  const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [tab, setTab] = useState<'setup' | 'bookings' | 'coupons'>('setup');
   const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Booking | null>(null); const [pax, setPax] = useState(1);
   const [checkedInterakt, setCheckedInterakt] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -89,11 +90,11 @@ export default function TicketSalesPage() {
     <header><div><p className="eyebrow">31 December 2026 · Welcome 2027</p><h1>New Year Ticket Sales</h1><p>Full payment at booking. Tickets and table packages have their own inventory.</p></div><a href="/admin/settings/razorpay">Razorpay settings ↗</a></header>
     <div className="sale-stats">{[['Collected', money(live.collected)], ['Refunded', money(live.refunded)], ['Net collected', money(live.net)], ['Confirmed guests', live.confirmedPax], ['Needs attention', live.attention]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     {(test.collected > 0 || test.attention > 0) && <p>Test payments: {money(test.collected)} · {test.confirmedPax} test guests. Excluded from live totals.</p>}
-    <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
+    <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button disabled={busy} aria-pressed={tab === 'coupons'} onClick={() => { setTab('coupons'); setSelected(null); setMessage(''); }}>Discount coupons</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
     {lookingUp && <p role="status">Opening booking…</p>}
     {scannerOpen && <TicketQrScanner onDetected={token => void lookupTicket(token)} onClose={() => setScannerOpen(false)} />}
     {message && !selected && <p className="sale-message" role="status">{message}</p>}
-    {tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
+    {tab === 'coupons' ? <TicketCoupons /> : tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
       <section><h2>Promotion & sales</h2><p>Draft rates are from the main Ram Miryala sheet. Review them before publishing. Phase changes are manual; table prices stay fixed.</p>
         <div className="sale-fields"><label>Linked event<select value={config.eventId} onChange={e => field('eventId', e.target.value)}><option value="">Choose the 31 December event</option>{data.events.map(e => <option key={e.id} value={e.id}>{e.name} ({e.status})</option>)}</select></label>
         <label>Active ticket phase<select value={config.activeTier} onChange={e => field('activeTier', e.target.value)}><option value="early">Early bird</option><option value="phase1">Phase 1</option><option value="phase2">Phase 2</option></select></label>
@@ -115,6 +116,7 @@ export default function TicketSalesPage() {
       <div className="sale-table-wrap"><table><thead><tr><th>Guest</th><th>Packages</th><th>Paid</th><th>Status</th><th>WhatsApp</th><th>Guests in</th><th /></tr></thead><tbody>{orders.map(o => <tr key={o.id}><td>{o.name}<small>{o.phone}<br />{o.id}{o.mode === 'test' ? ' · TEST' : ''}</small></td><td>{o.lines.map(l => `${l.quantity} × ${l.name}`).join(', ')}</td><td>{o.paidAt ? money(o.totalPaise) : 'Awaiting payment'}</td><td>{o.status}</td><td>{o.whatsapp.state.replaceAll("_", " ")}</td><td>{o.checkedInPax}/{o.pax}</td><td><button disabled={busy} onClick={() => { setSelected(o); setMessage(''); setPax(1); checkinRequest.current = null; setCheckedInterakt(false); setRefund({ method: 'upi', reference: '', reason: '', paid: false }); }}>View</button></td></tr>)}</tbody></table></div>
     </section>}
     {selected && <section ref={selectedPanel} tabIndex={-1} className="sale-selected"><button className="close" onClick={() => setSelected(null)}>Close</button><h2>{selected.name}</h2><p>{selected.id} · {selected.status} {selected.mode === 'test' ? '· TEST' : ''}</p><p>{selected.phone} · {selected.email}</p><ul>{selected.lines.map(l => <li key={l.productId}>{l.quantity} × {l.name} · {l.quantity * l.pax} guests · {money(l.quantity * l.pricePaise)}</li>)}</ul><p>{selected.paidAt ? `Paid ${money(selected.totalPaise)} · ${selected.paymentId}` : 'Payment pending'} · {selected.checkedInPax}/{selected.pax} guests checked in</p>
+      {selected.coupon && <p>Discount ({selected.coupon.code}): −{money(selected.discountPaise || selected.coupon.amountPaise)}</p>}
       {selected.status === 'confirmed' && <p><a href={`/api/ticket-sales/admin/pass/${selected.id}`} rel="noreferrer">Download guest QR pass ↓</a></p>}
       {selected.status === 'confirmed' && selected.mode === 'live' && <div className="sale-whatsapp">
         <h3>WhatsApp ticket</h3>

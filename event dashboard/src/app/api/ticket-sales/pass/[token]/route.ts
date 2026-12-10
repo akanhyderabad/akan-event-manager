@@ -41,6 +41,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     page.drawImage(qr, { x: 192, y: y - 210, width: 210, height: 210 }); y -= 235;
     write(r.name, 18, true); write(`Booking ${r.id} | ${r.pax} guests`, 12, true);
     for (const l of r.lines) write(`${l.quantity} x ${l.name} (${l.tier}) - ${l.quantity * l.pax} guests - INR ${(l.pricePaise * l.quantity / 100).toLocaleString('en-IN')}`);
+    if (r.coupon) write(`Discount (${r.coupon.code}): -INR ${(r.discountPaise / 100).toLocaleString('en-IN')}`);
     write(`Paid in full: INR ${(r.totalPaise / 100).toLocaleString('en-IN')} | Razorpay`, 14, true);
     write(r.event.taxMode === 'inclusive' ? 'Price includes applicable taxes.' : `Includes added tax: INR ${(r.taxPaise / 100).toLocaleString('en-IN')}`);
     write('Keep this pass private. Staff will scan it at entry. Each guest can be checked in once.');

@@ -2,3 +2,5 @@
 
 .ticket-admin .sale-selected{scroll-margin-top:100px}.ticket-scan-backdrop{position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}.ticket-scan-dialog{width:100%;max-width:480px;max-height:90dvh;overflow-y:auto;background:#fff;border-radius:18px;padding:20px}.ticket-scan-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}.ticket-scan-heading h2{margin:0;font-size:22px}.ticket-scan-camera{min-height:200px;background:#f3f1f2;border-radius:12px;overflow:hidden}.ticket-scan-camera video{width:100%!important}.ticket-scan-dialog p{font-size:14px}.ticket-scan-dialog form{margin-top:16px}
 .sale-checkin{border-top:1px solid #e5dfe2;margin-top:24px;padding-top:20px}.sale-checkin h3{font-size:18px;font-weight:700}.sale-checkin .sale-inline{flex-wrap:wrap}
+
+.sale-coupon-editor{scroll-margin-top:100px}.sale-coupons .sale-inline{flex-wrap:wrap}

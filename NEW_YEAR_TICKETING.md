@@ -177,7 +177,7 @@ Refunds made outside the portal must also be recorded here to void the pass.
 
 - Dashboard: `src/lib/ticket-sales*.ts`, `/api/ticket-sales/*`, and the existing
   signed `/api/payments/webhook` endpoint.
-- Public proxies forward only catalog, checkout, verify, status and pass routes,
+- Public proxies forward only catalog, quote, checkout, verify, status and pass routes,
   never staff actions. Staff authorization checks active users and page access.
 - `src/lib/db.ts` runs the additive migration: campaign configuration, orders,
   check-ins and rate-limit tables. Existing wallet/reservation/payment records
@@ -187,6 +187,47 @@ Refunds made outside the portal must also be recorded here to void the pass.
   disposable SQLite and synthetic keys, with all Razorpay calls mocked.
 - Build both applications. Temporary builds with dependencies symlinked outside
   the public app can use `next build --webpack`.
+
+## Discount coupons
+
+In **New Year Ticket Sales → Discount coupons**, staff with ticket-sales access
+can create, edit or disable codes. Select standing tickets (General Standing and
+Fan Pit), tables/sofa lounges, or both; enter a percentage or fixed rupee amount
+and an expiry date/time in India time. Codes are case-insensitive, reusable,
+and limited to one per booking. Fixed discounts apply once per booking, capped
+at the eligible packages' subtotal. Added tax is calculated after the discount;
+the payable total must remain at least ₹1. This does not add free tickets.
+
+Guests enter a code at **Your details → Have a discount code? → Apply**. The
+server returns a quote without reserving inventory or calling Razorpay. Cart
+changes require reapplication. Checkout revalidates expiry, eligibility, coupon
+revision and the reviewed total before reserving stock or creating a payment
+order. Once created, a payment order retains its agreed discount even if the
+code later changes or expires. Payment capture still verifies the exact stored
+amount, currency, order and signature. Refund records use the actual paid total.
+
+The additive `ticket_sale_coupons` and `ticket_sale_discounts` tables store coupon
+rules and immutable per-order snapshots. Prices on individual order lines remain
+gross; subtract the saved discount before tax to reconcile the total. Receipts,
+admin booking details and the PDF show the code and savings. Legacy bookings
+have zero discount. Coupon changes are audited; codes are disabled, not deleted.
+No environment variable or Interakt template change is required.
+
+`GET/POST /api/ticket-sales/coupons` is staff-only; mutation checks same origin.
+Public `POST /api/ticket-sales/quote` is rate-limited independently of checkout
+and is available through the existing allowlisted dashboard proxy. No public
+coupon listing is exposed. Never seed sample coupons into production.
+
+Before release, back up SQLite and build both apps. Coupon rollback to the
+immediately preceding ticket-sales release preserves stored order totals,
+Razorpay verification, check-in and refunds, but hides coupon controls and
+receipt discount breakdowns. Keep the additive tables; never restore old data.
+
+Validation: dashboard ticket-sales, ticket-QR, guest-details and wallet-voucher
+suites (49 checks); public checkout, marketing and coupon suites (19 checks),
+both production builds and targeted public ESLint. Local browser QA covered
+creation, editing, IST expiry, fixed-once and percentage totals, cart changes,
+disabling and removal with synthetic data and no payment/message submission.
 
 ## Deployment and rollback
 

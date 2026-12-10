@@ -347,3 +347,118 @@ test('staff sends enforce permissions, same origin and stored recipient; request
   assert.equal(JSON.parse(f.sends()[0].options.body).fullPhoneNumber, o.phone.slice(1));
   assert.equal((await route.POST(f.req(body))).status, 409); assert.equal(f.sends().length, 1);
 });
+
+test('coupon settings normalize codes, validate money and expiry, and reject stale or duplicate writes', t => {
+  const f = fixture(t); const coupons = f.load('lib/ticket-coupons.ts');
+  const draft = { code: '  akan10 ', type: 'percentage', value: 1000, scope: 'both', expiresAt: f.state.now + 3600000, active: true, revision: 0 };
+  const saved = coupons.saveSaleCoupon(draft, 'staff'); assert.equal(saved.code, 'AKAN10'); assert.equal(saved.revision, 1);
+  assert.throws(() => coupons.saveSaleCoupon(draft, 'staff'), /changed|exists/);
+  const edited = coupons.saveSaleCoupon({ ...saved, value: 1250 }, 'staff'); assert.equal(edited.revision, 2);
+  assert.throws(() => coupons.saveSaleCoupon(saved, 'staff'), /changed/);
+  for (const change of [{ code: '<script>' }, { type: 'free' }, { value: -1 }, { value: 1.5 }, { value: 10001 }, { scope: 'unknown' }, { active: 'yes' }, { expiresAt: f.state.now }, { expiresAt: NaN }]) {
+    assert.throws(() => coupons.saveSaleCoupon({ ...draft, code: 'NEWCODE', ...change }, 'staff'));
+  }
+  f.state.now += 3600000;
+  const disabled = coupons.saveSaleCoupon({ ...edited, active: false }, 'staff'); assert.equal(disabled.active, false);
+  assert.equal(coupons.listSaleCoupons().length, 1);
+  assert.equal(f.state.audits.filter(a => a.action.startsWith('ticket_coupon_')).length, 3);
+});
+test('percentage coupons discount only eligible categories and leave other items at their listed price', t => {
+  const f = fixture(t); const coupons = f.load('lib/ticket-coupons.ts');
+  const input = f.input([{ productId: 'standing-stag', quantity: 2 }, { productId: 'a-sofa', quantity: 1 }]);
+  for (const [scope, eligible] of [['standing', 2 * 399900], ['tables', 11900000], ['both', 2 * 399900 + 11900000]]) {
+    const c = coupons.saveSaleCoupon({ code: `OFF-${scope}`, type: 'percentage', value: 1250, scope, expiresAt: f.state.now + 3600000, active: true, revision: 0 }, 'staff');
+    const q = f.sales.quoteSale({ ...input, couponCode: c.code.toLowerCase(), discountPaise: 99999999, totalPaise: 1 });
+    assert.equal(q.discountPaise, Math.round(eligible * .125)); assert.equal(q.coupon.eligibleSubtotalPaise, eligible);
+    assert.equal(q.subtotalPaise, 2 * 399900 + 11900000); assert.equal(q.totalPaise, q.subtotalPaise - q.discountPaise); assert.equal(q.taxPaise, 0);
+    assert.equal(q.lines[1].pricePaise, 11900000);
+  }
+});
+test('fixed coupons apply once per booking, cap at eligible items, and reduce the added-tax basis', t => {
+  const f = fixture(t); const coupons = f.load('lib/ticket-coupons.ts');
+  const c = f.sales.saleConfig(); c.taxMode = 'exclusive'; c.taxPercent = 18; f.sales.saveSaleConfig(c, 'staff');
+  const input = f.input([{ productId: 'standing-stag', quantity: 2 }, { productId: 'c-table', quantity: 1 }]);
+  const coupon = coupons.saveSaleCoupon({ code: 'LESS1000', type: 'fixed', value: 100000, scope: 'both', expiresAt: f.state.now + 3600000, active: true, revision: 0 }, 'staff');
+  const q = f.sales.quoteSale({ ...input, couponCode: coupon.code });
+  assert.equal(q.discountPaise, 100000); assert.equal(q.taxPaise, Math.round((q.subtotalPaise - 100000) * .18));
+  assert.equal(q.totalPaise, q.subtotalPaise - 100000 + q.taxPaise);
+  coupons.saveSaleCoupon({ ...coupon, value: 10000000, scope: 'standing' }, 'staff');
+  const cap = f.sales.quoteSale({ ...input, couponCode: coupon.code });
+  assert.equal(cap.discountPaise, 2 * 399900); assert.equal(cap.totalPaise, 3900000 * 1.18);
+  assert.throws(() => f.sales.quoteSale({ ...f.input(), couponCode: coupon.code }), /at least ₹1/);
+});
+test('coupon quotes reject expiry, disablement, wrong scope and stale prices without holding stock', t => {
+  const f = fixture(t); const coupons = f.load('lib/ticket-coupons.ts');
+  const coupon = coupons.saveSaleCoupon({ code: 'TABLE10', type: 'percentage', value: 1000, scope: 'tables', expiresAt: f.state.now + 60000, active: true, revision: 0 }, 'staff');
+  assert.throws(() => f.sales.quoteSale({ ...f.input(), couponCode: coupon.code }), /tables and sofa/);
+  const input = f.input([{ productId: 'c-table', quantity: 1 }]);
+  assert.throws(() => f.sales.quoteSale({ ...input, revision: -1, couponCode: coupon.code }), /Prices or terms/);
+  assert.throws(() => f.sales.quoteSale({ ...input, couponCode: 'UNKNOWN' }), /invalid/);
+  f.state.now += 60000;
+  assert.throws(() => f.sales.quoteSale({ ...input, couponCode: coupon.code }), /expired/);
+  coupons.saveSaleCoupon({ ...coupon, active: false }, 'staff');
+  assert.throws(() => f.sales.quoteSale({ ...input, couponCode: coupon.code }), /no longer active/);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_sale_orders').get().n, 0);
+});
+test('checkout requires the reviewed coupon revision and total; existing holds keep their discount snapshot', t => {
+  const f = fixture(t); const coupons = f.load('lib/ticket-coupons.ts');
+  const coupon = coupons.saveSaleCoupon({ code: 'SAVE500', type: 'fixed', value: 50000, scope: 'both', expiresAt: f.state.now + 60000, active: true, revision: 0 }, 'staff');
+  const input = { ...f.input(), couponCode: 'save500' }; const q = f.sales.quoteSale(input);
+  assert.throws(() => f.sales.reserveSale(input), /Apply the code again/);
+  assert.throws(() => f.sales.reserveSale({ ...input, couponRevision: 1, expectedTotalPaise: 100 }), /total changed/);
+  const reviewed = { ...input, couponRevision: q.coupon.revision, expectedTotalPaise: q.totalPaise };
+  const held = f.sales.reserveSale(reviewed).order;
+  assert.equal(held.total_paise, 449900); assert.equal(f.sales.saleReceipt(held).discountPaise, 50000);
+  coupons.saveSaleCoupon({ ...coupon, value: 100000 }, 'staff');
+  assert.throws(() => f.sales.reserveSale({ ...reviewed, requestKey: randomUUID() }), /discount or total changed/);
+  f.state.now += 60000;
+  const replay = f.sales.reserveSale({ ...reviewed, couponCode: ' SAVE500 ' });
+  assert.equal(replay.created, false); assert.equal(replay.order.id, held.id); assert.equal(replay.order.total_paise, 449900);
+  assert.equal(f.sales.saleReceipt(replay.order).coupon.value, 50000);
+  assert.throws(() => f.sales.reserveSale({ ...reviewed, requestKey: randomUUID() }), /expired/);
+  assert.throws(() => f.sales.reserveSale({ ...reviewed, couponCode: '' }), /request has changed/);
+});
+test('discounted gateway amount, captured payment, receipts and full refunds agree on actual paid money', async t => {
+  const f = fixture(t); f.config.RAZORPAY_MODE = 'live'; f.config.RAZORPAY_KEY_ID = 'rzp_live_synthetic';
+  const coupons = f.load('lib/ticket-coupons.ts');
+  coupons.saveSaleCoupon({ code: 'PAY10', type: 'percentage', value: 1000, scope: 'both', expiresAt: f.state.now + 60000, active: true, revision: 0 }, 'staff');
+  const input = { ...f.input(), couponCode: 'PAY10' }; const q = f.sales.quoteSale(input);
+  const route = f.load('app/api/ticket-sales/checkout/route.ts');
+  const body = { ...input, couponRevision: q.coupon.revision, expectedTotalPaise: q.totalPaise };
+  const response = await route.POST(f.req(body)); assert.equal(response.status, 200);
+  const checkout = await response.json(); const o = f.sales.orderForToken(checkout.token);
+  assert.equal(checkout.amount, 449910); assert.equal(JSON.parse(f.state.requests[0].options.body).amount, 449910);
+  assert.equal((await route.POST(f.req(body))).status, 200); assert.equal(f.state.requests.length, 1);
+  assert.throws(() => f.sales.captureSale({ ...f.payment(o), amount: o.subtotal_paise }, 'test'), /does not match/);
+  f.state.now += 60000; f.sales.captureSale(f.payment(o), 'test');
+  const receipt = f.sales.saleReceipt(f.sales.saleOrder(o.id)); assert.equal(receipt.status, 'confirmed'); assert.equal(receipt.coupon.code, 'PAY10');
+  assert.equal(receipt.subtotalPaise - receipt.discountPaise + receipt.taxPaise, receipt.totalPaise);
+  assert.equal(f.sales.saleAdminData().totals.find(t => t.mode === 'live').collected, 449910);
+  f.sales.recordSaleRefund(o.id, 'upi', 'synthetic-refund', 'Changed plans', 'staff');
+  assert.equal(f.sales.saleAdminData().totals.find(t => t.mode === 'live').refunded, 449910);
+  assert.equal(f.sales.saleReceipt(f.sales.saleOrder(o.id)).discountPaise, 49990);
+});
+test('coupon management is staff-only; public quoting does not expose the coupon list or create orders', async t => {
+  const f = fixture(t); const manage = f.load('app/api/ticket-sales/coupons/route.ts');
+  const coupon = { code: 'PRIVATE10', type: 'percentage', value: 1000, scope: 'both', expiresAt: f.state.now + 3600000, active: true, revision: 0 };
+  f.state.role = null; assert.equal((await manage.GET()).status, 401); assert.equal((await manage.POST(f.req(coupon))).status, 401);
+  f.state.role = 'captain'; assert.equal((await manage.POST(f.req(coupon))).status, 403);
+  f.state.role = 'host'; assert.equal((await manage.POST(f.req(coupon, { origin: 'https://unrelated.example.test' }))).status, 403);
+  assert.equal((await manage.POST(f.req(coupon))).status, 200);
+  assert.equal((await (await manage.GET()).json()).coupons.length, 1);
+  f.state.role = null; const quote = f.load('app/api/ticket-sales/quote/route.ts');
+  const response = await quote.POST(f.req({ ...f.input(), couponCode: 'private10' })); assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal((await response.json()).quote.discountPaise, 49990);
+  assert.equal(f.state.requests.length, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_sale_orders').get().n, 0);
+  assert.equal(JSON.stringify(f.sales.publicSaleCatalog()).includes('PRIVATE10'), false);
+  for (let i = 0; i < 9; i++) assert.equal((await quote.POST(f.req({ ...f.input(), couponCode: 'private10' }))).status, 200);
+  assert.equal((await quote.POST(f.req({ ...f.input(), couponCode: 'private10' }))).status, 429);
+});
+test('coupon migration is additive and non-discounted bookings retain their original receipt', t => {
+  const f = fixture(t); const o = f.pending(); const before = f.sales.saleOrder(o.id);
+  f.schema.initTicketSalesSchema(f.db); f.schema.initTicketSalesSchema(f.db);
+  assert.deepEqual(f.sales.saleOrder(o.id), before);
+  const receipt = f.sales.saleReceipt(before); assert.equal(receipt.coupon, null); assert.equal(receipt.discountPaise, 0);
+  assert.equal(receipt.totalPaise, receipt.subtotalPaise + receipt.taxPaise);
+});

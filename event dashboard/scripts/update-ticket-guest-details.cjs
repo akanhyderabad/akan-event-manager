@@ -29,7 +29,7 @@ function options(argv) {
 
 function moduleLoader(db) {
   const modules = new Map();
-  const allowed = new Set(['ticket-sales.ts', 'ticket-sales-types.ts', 'ticket-sales-guest-details.ts', 'audit.ts', 'razorpay.ts']);
+  const allowed = new Set(['ticket-sales.ts', 'ticket-sales-types.ts', 'ticket-sales-guest-details.ts', 'ticket-sales-error.ts', 'ticket-checkin.ts', 'audit.ts', 'razorpay.ts']);
   function load(filename) {
     filename = path.resolve(filename);
     // Reuse this existing database without invoking getDb's startup migrations.
@@ -47,6 +47,12 @@ function moduleLoader(db) {
     if (filename === path.join(sourceRoot, 'lib/ticket-whatsapp.ts')) return {
       enqueueTicketWhatsApp: () => { throw new Error('Ticket notifications are disabled in this maintenance command.'); },
       ticketWhatsAppStatus: () => { throw new Error('Ticket notifications are disabled in this maintenance command.'); },
+    };
+    // Coupons are unrelated to this explicit guest-details update.
+    if (filename === path.join(sourceRoot, 'lib/ticket-coupons.ts')) return {
+      couponDiscount: () => { throw new Error('Coupons are disabled in this maintenance command.'); },
+      normalizeCouponCode: () => { throw new Error('Coupons are disabled in this maintenance command.'); },
+      savedSaleDiscount: () => { throw new Error('Coupons are disabled in this maintenance command.'); },
     };
     if (path.dirname(filename) !== path.join(sourceRoot, 'lib') || !allowed.has(path.basename(filename))) throw new Error('Unexpected maintenance dependency.');
     if (modules.has(filename)) return modules.get(filename).exports;

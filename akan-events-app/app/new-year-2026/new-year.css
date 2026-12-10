@@ -246,3 +246,5 @@
 .nye-food-summary p{margin:5px 0 0;font-size:14px;color:#6b5639}
 .nye-modal .nye-food-summary{padding:16px 18px}
 .nye-modal .nye-food-summary p{font-size:12px}
+
+.nye-coupon-box{padding:18px;border:1px solid #e0d3dc;border-radius:12px;background:#faf7f9;margin-bottom:24px}.nye-coupon-box label{display:block;font-weight:650;color:#321323;font-size:14px;margin-bottom:10px}.nye-coupon-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.nye-coupon-controls input{flex:1;min-width:150px;width:100%;border:1px solid #c7b4bf;border-radius:8px;padding:12px;background:#fff;color:#321323;font-size:16px}.nye-modal .nye-coupon-controls .nye-secondary{margin:0;color:#65223f;border-color:#bca4b3}.nye-coupon-box p{font-size:12px;line-height:1.6;margin:10px 0 0;color:#6b5965}.nye-coupon-box .nye-coupon-success,.nye-modal .nye-summary .nye-discount strong{color:#167245}.nye-coupon-box .nye-ticket-warning{color:#a52b28}

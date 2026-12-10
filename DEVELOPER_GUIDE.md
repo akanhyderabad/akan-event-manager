@@ -399,3 +399,10 @@ does not move staff away from the check-in controls. Request IDs still protect
 retries from duplicate admission. Regression tests exercise the exact opening
 and closing boundaries, unchanged counts on rejection, replay handling, and the
 updated receipt/list response using synthetic bookings.
+
+### New Year discount coupons
+
+See [coupon behavior and deployment notes](NEW_YEAR_TICKETING.md#discount-coupons).
+Admin coupon controls and public quote/application require both apps to be
+released together. The migration adds coupon rules and immutable per-order
+discounts without changing historical order rows or campaign pricing.

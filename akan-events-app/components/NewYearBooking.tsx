@@ -2,7 +2,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TicketCatalog, TicketReceipt } from '@/lib/ticket-sales';
+import type { TicketCatalog, TicketReceipt, TicketQuote } from '@/lib/ticket-sales';
+import { couponSelectionKey, currentCouponQuote } from '@/lib/ticket-coupons';
 import { displayTicketProducts } from '@/lib/ticket-sales';
 import { trackTicketView, trackTicketCart, trackTicketCheckout, trackTicketPurchase } from '@/lib/ticket-marketing';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
@@ -62,6 +63,11 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   const [step, setStep] = useState<'tickets' | 'details'>('tickets');
   const [category, setCategory] = useState<'ticket' | 'table'>('ticket');
   const [gatewayOpen, setGatewayOpen] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponQuote, setCouponQuote] = useState<{ selectionKey: string; quote: TicketQuote } | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const couponRequest = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const activeToken = useRef<string | null>(null);
@@ -73,7 +79,11 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   const selection = catalog.products.filter(p => quantities[p.id] > 0);
   const selectedPackageIds = Array.from(new Set(selection.map(p => guideForProduct(p.id)?.packageId).filter((id): id is BeveragePackageId => !!id)));
   const subtotal = selection.reduce((n, p) => n + quantities[p.id] * p.pricePaise, 0);
-  const tax = catalog.taxMode === 'exclusive' ? Math.round(subtotal * catalog.taxPercent / 100) : 0;
+  const selectionKey = couponSelectionKey(catalog, quantities);
+  const appliedCoupon = currentCouponQuote(couponQuote, selectionKey, couponCode);
+  const discount = appliedCoupon?.discountPaise || 0;
+  const tax = appliedCoupon?.taxPaise ?? (catalog.taxMode === 'exclusive' ? Math.round(subtotal * catalog.taxPercent / 100) : 0);
+  const total = appliedCoupon?.totalPaise ?? subtotal + tax;
   const guests = selection.reduce((n, p) => n + quantities[p.id] * p.pax, 0);
   const packages = selection.reduce((n, p) => n + quantities[p.id], 0);
   const unavailable = selection.some(p => quantities[p.id] > Math.min(10, p.available));
@@ -185,7 +195,8 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   }
   async function book(e: React.FormEvent) {
     e.preventDefault();
-    if (step !== 'details' || inFlight.current || checkout || recovering) return;
+    if (step !== 'details' || inFlight.current || checkout || recovering || couponBusy) return;
+    if (couponCode.trim() && !appliedCoupon) { setCouponError('Apply your discount code, or clear it to continue without a discount.'); return; }
     const guest = { name: contact.name.trim(), phone: normalizePhone(contact.phone), email: contact.email.trim() };
     const errors: typeof fieldErrors = {};
     if (guest.name.length < 2) errors.name = 'Enter your full name (at least 2 characters).';
@@ -201,7 +212,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     inFlight.current = true; setBusy(true); setError('');
     try {
       await loadCheckout();
-      const payload = { revision: catalog.revision, ...guest, acceptedTerms: accepted, items: selection.map(p => ({ productId: p.id, quantity: quantities[p.id] })) };
+      const payload = { revision: catalog.revision, ...guest, acceptedTerms: accepted, items: selection.map(p => ({ productId: p.id, quantity: quantities[p.id] })), ...(appliedCoupon?.coupon ? { couponCode: appliedCoupon.coupon.code, couponRevision: appliedCoupon.coupon.revision, expectedTotalPaise: appliedCoupon.totalPaise } : {}) };
       const fingerprint = JSON.stringify(payload);
       if (checkoutRequest.current?.fingerprint !== fingerprint) checkoutRequest.current = { fingerprint, key: crypto.randomUUID() };
       const c = await request('checkout', { ...payload, requestKey: checkoutRequest.current.key }) as Checkout;
@@ -238,13 +249,32 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
       if (current && receipt?.status !== current.status) return;
       const d = await request('catalog');
       setCatalog(d.catalog); activeToken.current = null; receiptRef.current = null; setCheckout(null); setReceipt(null);
+      clearCoupon(); setCouponCode('');
       setAccepted(false); setQuantities({}); setStep('tickets'); checkoutRequest.current = null; checkoutTracked.current = '';
       try { localStorage.removeItem(storageKey); } catch {}
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh availability.'); }
     finally { finishPaymentAction(); }
   }
   function chooseExperience(kind?: 'ticket' | 'table') { if (kind) setCategory(kind); setIsOpen(true); }
+  function clearCoupon(message = '') {
+    couponRequest.current += 1; setCouponQuote(null); setCouponBusy(false); setCouponError(message);
+  }
+  async function applyCoupon() {
+    if (inFlight.current || couponBusy || checkout || !selection.length) return;
+    const code = couponCode.trim().toUpperCase();
+    if (!code) { setCouponError('Enter a discount code.'); return; }
+    const sequence = ++couponRequest.current;
+    setCouponBusy(true); setCouponError(''); setCouponQuote(null);
+    try {
+      const data = await request('quote', { revision: catalog.revision, couponCode: code, items: selection.map(p => ({ productId: p.id, quantity: quantities[p.id] })) });
+      if (sequence !== couponRequest.current) return;
+      setCouponQuote({ selectionKey, quote: data.quote }); setCouponCode(code);
+    } catch (e) {
+      if (sequence === couponRequest.current) setCouponError(e instanceof Error ? e.message : 'Could not apply this code. Please try again.');
+    } finally { if (sequence === couponRequest.current) setCouponBusy(false); }
+  }
   function updateQuantity(id: string, delta: number) {
+    if (couponCode.trim()) clearCoupon('Your selection changed. Apply the code again to update your discount.');
     setQuantities(previous => ({ ...previous, [id]: Math.max(0, (previous[id] || 0) + delta) }));
     const product = catalog.products.find(p => p.id === id);
     if (delta > 0 && product) trackTicketCart(catalog, product);
@@ -252,14 +282,14 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   function proceed() {
     if (!canProceed) return;
     const lines = selection.map(p => ({ productId: p.id, quantity: quantities[p.id], pricePaise: p.pricePaise }));
-    const fingerprint = JSON.stringify([catalog.revision, lines, tax]);
-    if (checkoutTracked.current !== fingerprint) { trackTicketCheckout(catalog, lines, subtotal + tax); checkoutTracked.current = fingerprint; }
+    const fingerprint = JSON.stringify([catalog.revision, lines, tax, discount]);
+    if (checkoutTracked.current !== fingerprint) { trackTicketCheckout(catalog, lines, total); checkoutTracked.current = fingerprint; }
     setError(''); setStep('details');
   }
   const date = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const shortDate = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const bookingLabel = recovering ? 'Checking your booking…' : checkout ? 'View your booking' : 'Book tickets & tables';
-  const visibleTotal = receipt?.totalPaise ?? checkout?.amount ?? subtotal + tax;
+  const visibleTotal = receipt?.totalPaise ?? checkout?.amount ?? total;
   return <main className="nye">
     <div inert={isOpen || undefined}>
       <nav className="nye-nav"><Link href="/" className="nye-brand" aria-label="AKAN events home"><Image src="/assets/Akan logo.svg" alt="AKAN" width={96} height={147} unoptimized loading="eager" /></Link><button type="button" className="nye-text-button" disabled={recovering} onClick={() => chooseExperience()}>{checkout ? 'Your booking ↗' : 'Tickets & tables ↗'}</button></nav>
@@ -305,6 +335,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
               <p className="nye-kicker">{receipt.id}</p><h3>{({ confirmed: 'You’re on the list.', attention: 'Payment received. Please contact AKAN.', refunded: 'Your booking has been refunded.', expired: 'Your booking hold has expired.', pending: 'Complete your booking.', creating: 'Preparing your booking…' } as Record<string, string>)[receipt.status]}</h3>
               <p>{receipt.name} · {receipt.pax} guests · {receipt.paidAt ? 'Paid' : 'Total'} {money(receipt.totalPaise)}{receipt.mode === 'test' ? ' · TEST' : ''}</p>
               <ul>{receipt.lines.map(l => <li key={l.productId}>{l.quantity} × {l.name}<span>{money(l.quantity * l.pricePaise)}</span></li>)}</ul>
+              {receipt.coupon && <p>Discount ({receipt.coupon.code}): −{money(receipt.discountPaise || receipt.coupon.amountPaise)}</p>}
               {receipt.status === 'confirmed' && <><p>Download your QR pass and keep it private. Show it at the entrance. Your booking stays saved in this browser.</p><a className="nye-button" href={`/api/dashboard/ticket-sales/pass/${checkout.token}`} rel="noreferrer">Download QR ticket PDF ↓</a><p>{receipt.checkedInPax} of {receipt.pax} guests checked in.</p></>}
               {receipt.status === 'confirmed' && receipt.mode === 'live' && receipt.whatsapp && receipt.whatsapp.state !== 'not_sent' && <div className="nye-whatsapp-status" role="status">
                 <p>{receipt.whatsapp.state === 'accepted' ? `Your ticket has been submitted for WhatsApp delivery to ${receipt.phone}.` : ['queued', 'sending'].includes(receipt.whatsapp.state) ? `Your ticket is being prepared for WhatsApp delivery to ${receipt.phone}.` : 'We could not confirm WhatsApp delivery. Your booking is confirmed—download your ticket above, or contact AKAN for help.'}</p>
@@ -336,8 +367,13 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
               <a className="nye-guide-download" href={guestGuidePath} download>Download the guest guide PDF ↓</a>
               {unavailable && <p className="nye-alert" role="alert">Availability changed. Reduce any unavailable quantities before continuing.</p>}
             </> : <>
-              <section className="nye-order-review"><div><h3>Your selection · {guests} {guests === 1 ? 'guest' : 'guests'}</h3><button type="button" className="nye-text-button" disabled={busy} onClick={() => setStep('tickets')}>Edit</button></div><div className="nye-summary">{selection.map(p => <p key={p.id}><span>{quantities[p.id]} × {p.name}<span className="nye-summary-capacity">{p.pax} {p.pax === 1 ? 'guest' : 'guests'} per {p.kind === 'ticket' ? 'ticket' : 'package'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</span><PackageInfo productId={p.id} /></span><strong>{money(p.pricePaise * quantities[p.id])}</strong></p>)}{tax > 0 && <p><span>Tax ({catalog.taxPercent}%)</span><strong>{money(tax)}</strong></p>}<p className="nye-total"><span>Total to pay</span><strong>{money(subtotal + tax)}</strong></p></div><p className="nye-caption">{taxCaption} Full payment at booking.</p></section>
+              <section className="nye-order-review"><div><h3>Your selection · {guests} {guests === 1 ? 'guest' : 'guests'}</h3><button type="button" className="nye-text-button" disabled={busy} onClick={() => setStep('tickets')}>Edit</button></div><div className="nye-summary">{selection.map(p => <p key={p.id}><span>{quantities[p.id]} × {p.name}<span className="nye-summary-capacity">{p.pax} {p.pax === 1 ? 'guest' : 'guests'} per {p.kind === 'ticket' ? 'ticket' : 'package'}{p.chairs !== null ? ` · ${p.chairs} chairs` : ''}</span><PackageInfo productId={p.id} /></span><strong>{money(p.pricePaise * quantities[p.id])}</strong></p>)}{discount > 0 && <p className="nye-discount"><span>Discount ({appliedCoupon?.coupon?.code})</span><strong>−{money(discount)}</strong></p>}{tax > 0 && <p><span>Tax ({catalog.taxPercent}%)</span><strong>{money(tax)}</strong></p>}<p className="nye-total"><span>Total to pay</span><strong>{money(total)}</strong></p></div><p className="nye-caption">{taxCaption} Full payment at booking.</p></section>
               {selectedPackageIds.length > 0 && <details className="nye-package-details nye-review-beverages"><summary>Review your food, beverages & exclusions</summary><BeverageGuide packageIds={selectedPackageIds} /></details>}
+              <div className="nye-coupon-box">
+                <label htmlFor="nye-coupon">Have a discount code?</label>
+                <div className="nye-coupon-controls"><input id="nye-coupon" value={couponCode} maxLength={32} autoCapitalize="characters" autoComplete="off" placeholder="Enter discount code" disabled={busy || couponBusy} aria-describedby="nye-coupon-feedback" onChange={e => { setCouponCode(e.target.value.toUpperCase()); clearCoupon(); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void applyCoupon(); } }} /><button type="button" className="nye-secondary" disabled={busy || couponBusy || !couponCode.trim()} onClick={() => void applyCoupon()}>{couponBusy ? 'Applying…' : 'Apply'}</button>{couponCode && <button type="button" className="nye-text-button" disabled={busy} onClick={() => { setCouponCode(''); clearCoupon(); }}>Remove</button>}</div>
+                <div id="nye-coupon-feedback" aria-live="polite">{couponError ? <p className="nye-ticket-warning">{couponError}</p> : appliedCoupon?.coupon ? <p className="nye-coupon-success">{appliedCoupon.coupon.code} applied. You save {money(discount)}{appliedCoupon.coupon.scope === 'standing' ? ' on standing tickets' : appliedCoupon.coupon.scope === 'tables' ? ' on tables and sofa lounges' : ''}.</p> : <p>One code per booking. Apply it to see your savings before paying.</p>}</div>
+              </div>
               <div className="nye-details-form"><h3>Who’s joining us?</h3><p className="nye-caption">One contact for your group. No account needed.</p>
                 {([{ key: 'name', title: 'Full name', type: 'text', placeholder: 'Your full name', autocomplete: 'name', max: 100 }, { key: 'phone', title: 'WhatsApp number', type: 'tel', placeholder: '98765 43210', autocomplete: 'tel', max: 25 }, { key: 'email', title: 'Email address', type: 'email', placeholder: 'you@example.com', autocomplete: 'email', max: 200 }] as const).map(field => <label key={field.key} htmlFor={`nye-${field.key}`}>{field.title}<input id={`nye-${field.key}`} name={field.key} required disabled={busy} type={field.type} autoComplete={field.autocomplete} maxLength={field.max} placeholder={field.placeholder} value={contact[field.key]} aria-invalid={!!fieldErrors[field.key]} aria-describedby={fieldErrors[field.key] ? `nye-${field.key}-error` : field.key === 'phone' ? 'nye-phone-help' : undefined} onChange={e => { setContact({ ...contact, [field.key]: e.target.value }); setFieldErrors(previous => ({ ...previous, [field.key]: undefined })); }} />{fieldErrors[field.key] && <span className="nye-field-error" id={`nye-${field.key}-error`}>{fieldErrors[field.key]}</span>}{field.key === 'phone' && <span className="nye-caption" id="nye-phone-help">Use the WhatsApp number where you want your ticket. India (+91) by default; include the country code for other countries.</span>}</label>)}
               </div>
@@ -347,7 +383,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
               <p className="nye-caption">Pay securely with Razorpay. Your QR ticket is available to download after payment confirmation.</p>
             </>}
           </div>
-          <footer className="nye-modal-footer"><div aria-live="polite"><strong>{money(subtotal + tax)}</strong><p>{packages ? `${packages} ${packages === 1 ? 'package' : 'packages'} · ${guests} ${guests === 1 ? 'guest' : 'guests'}` : 'Choose tickets to continue'}</p>{tax > 0 && <small>Includes {money(tax)} tax</small>}</div>{step === 'tickets' ? <button key="proceed" className="nye-button" type="button" disabled={!canProceed} onClick={e => { e.preventDefault(); proceed(); }}>Proceed →</button> : <button key="pay" className="nye-button" type="submit" disabled={!canProceed}>{busy ? 'Opening payment…' : `Pay ${money(subtotal + tax)} →`}</button>}</footer>
+          <footer className="nye-modal-footer"><div aria-live="polite"><strong>{money(total)}</strong><p>{packages ? `${packages} ${packages === 1 ? 'package' : 'packages'} · ${guests} ${guests === 1 ? 'guest' : 'guests'}` : 'Choose tickets to continue'}</p>{tax > 0 && <small>Includes {money(tax)} tax</small>}</div>{step === 'tickets' ? <button key="proceed" className="nye-button" type="button" disabled={!canProceed} onClick={e => { e.preventDefault(); proceed(); }}>Proceed →</button> : <button key="pay" className="nye-button" type="submit" disabled={!canProceed || couponBusy || (!!couponCode.trim() && !appliedCoupon)}>{busy ? 'Opening payment…' : `Pay ${money(total)} →`}</button>}</footer>
         </form>}
       </div>
     </div>}
