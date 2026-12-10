@@ -33,7 +33,7 @@ test('blocked analytics never throws or prevents another attempt', async () => {
 function proxyFixture(status = 204) {
   const calls = []; const module = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../app/api/dashboard/ticket-sales/track/route.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const requireLocal = id => { if (id.includes('_proxy')) return { dashboardBaseUrl: () => 'http://127.0.0.1:3200', dashboardProxyHeaders: (req, headers) => new Headers({ ...headers, origin: req.headers.get('origin') }) }; return require(id); };
+  const requireLocal = id => { if (id.includes('_proxy')) return { dashboardBaseUrl: () => 'http://127.0.0.1:3200', dashboardProxyHeaders: (req, headers) => new Headers({ ...headers, origin: 'http://events.akanhyd.com' }) }; return require(id); };
   const fetch = async (url, init) => { calls.push({ url, init }); return new Response(null, { status }); };
   vm.compileFunction(code, ['module', 'exports', 'require', 'fetch'])(module, module.exports, requireLocal, fetch);
   const req = (body, headers = {}) => new Request('https://events.akanhyd.com/api/dashboard/ticket-sales/track', { method: 'POST', headers: { 'Content-Type': 'application/json', origin: 'https://events.akanhyd.com', ...headers }, body: JSON.stringify(body) });
@@ -43,6 +43,7 @@ test('public proxy preserves empty 204 responses and forwards only to the dashbo
   const f = proxyFixture(); const response = await f.post(f.req({ visitId: 'synthetic', page: 'home', kind: 'page_view' }));
   assert.equal(response.status, 204); assert.equal(await response.text(), ''); assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(f.calls[0].url, 'http://127.0.0.1:3200/api/ticket-sales/track');
+  assert.equal(f.calls[0].init.headers.get('origin'), 'https://events.akanhyd.com');
 });
 test('public proxy rejects cross-site and oversized bodies before forwarding', async () => {
   const f = proxyFixture();

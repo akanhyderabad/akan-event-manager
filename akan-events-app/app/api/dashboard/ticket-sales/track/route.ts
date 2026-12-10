@@ -10,7 +10,10 @@ export async function POST(req: NextRequest) {
   while (true) { const { done, value } = await reader.read(); if (done) break; size += value.byteLength; if (size > 1024) { await reader.cancel(); return new Response(null, { status: 413 }); } body += decoder.decode(value, { stream: true }); }
   body += decoder.decode();
   try {
-    const response = await fetch(`${dashboardBaseUrl()}/api/ticket-sales/track`, { method: 'POST', body, headers: dashboardProxyHeaders(req, { 'Content-Type': 'application/json' }), cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    // TLS terminates at the live reverse proxy; retain the validated browser origin.
+    const headers = dashboardProxyHeaders(req, { 'Content-Type': 'application/json' });
+    headers.set('origin', origin!);
+    const response = await fetch(`${dashboardBaseUrl()}/api/ticket-sales/track`, { method: 'POST', body, headers, cache: 'no-store', signal: AbortSignal.timeout(5000) });
     return new Response(null, { status: response.status, headers: { 'Cache-Control': 'no-store' } });
   } catch { return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
 }
