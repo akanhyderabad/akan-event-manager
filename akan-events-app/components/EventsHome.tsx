@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useState, useEffect, useRef } from 'react';
 import { hasStarted } from '@/lib/event-seo';
+import type { TicketEventPreview } from '@/lib/ticket-event-seo';
 
 // Filter Pills Component
 function FilterPills({ 
@@ -133,7 +134,7 @@ function EmptyEventState({
   );
 }
 
-export default function EventsHome({ initialEvents, initialError = false, snapshotTime }: { initialEvents: Event[]; initialError?: boolean; snapshotTime: number }) {
+export default function EventsHome({ initialEvents, initialError = false, snapshotTime, featuredTicket = null }: { initialEvents: Event[]; initialError?: boolean; snapshotTime: number; featuredTicket?: TicketEventPreview | null }) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -210,8 +211,8 @@ export default function EventsHome({ initialEvents, initialError = false, snapsh
   ];
 
   const nightFilterOptions = [
-    { id: 'all', label: 'All', count: nightEvents.length },
-    { id: 'Live Band', label: 'Live Bands', count: nightEvents.filter((e) => e.kind === 'Live Band' || e.kind === 'Live Music').length },
+    { id: 'all', label: 'All', count: nightEvents.length + (featuredTicket ? 1 : 0) },
+    { id: 'Live Band', label: 'Live Bands', count: nightEvents.filter((e) => e.kind === 'Live Band' || e.kind === 'Live Music').length + (featuredTicket ? 1 : 0) },
     { id: 'DJ Night', label: 'DJ Nights', count: nightEvents.filter((e) => e.kind === 'DJ Night').length },
   ];
 
@@ -236,6 +237,7 @@ export default function EventsHome({ initialEvents, initialError = false, snapsh
     : seasonalEvents.filter((e) => e.kind === seasonalFilter);
 
   const showSeasonalSection = seasonalEvents.length > 0;
+  const showFeaturedTicket = featuredTicket && (nightFilter === 'all' || nightFilter === 'Live Band');
   const bookingCtaLabel = (event: { booking_open?: boolean; booking_status_label?: string }) =>
     event.booking_open === false ? (event.booking_status_label || 'Bookings closed') : 'Reserve →';
 
@@ -734,6 +736,17 @@ export default function EventsHome({ initialEvents, initialError = false, snapsh
             />
           </div>
           <div className="events-grid">
+          {showFeaturedTicket ? <Link href="/new-year-2026" aria-label={`View ${featuredTicket.artist} at Akan — ${featuredTicket.dateLabel}`} style={{ color: '#f1e6d3', textDecoration: 'none' }}>
+            <article>
+              <Image unoptimized src="/assets/new-year-2026-poster.png" alt={`${featuredTicket.artist} at Akan Brewing Co`} width={800} height={1000} sizes="(max-width: 680px) 100vw, (max-width: 1024px) 50vw, 33vw" style={{ width: '100%', height: 'auto', borderRadius: 4, marginBottom: 14 }} />
+              <p style={{ color: '#c96c4a', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase' }}>Live music · New Year</p>
+              <h3 style={{ fontFamily: 'Instrument Serif, serif', fontSize: 26, fontWeight: 400, margin: '6px 0' }}>{featuredTicket.artist} · {featuredTicket.title}</h3>
+              <p style={{ fontSize: 14, lineHeight: 1.6 }}>{featuredTicket.description}</p>
+              <time dateTime={featuredTicket.startsAt} style={{ display: 'block', fontSize: 13 }}>{featuredTicket.dateLabel}</time>
+              <p style={{ color: 'rgba(241,230,211,.68)', fontSize: 13 }}>Akan Brewing Co · Madhapur, opposite Durgam Cheruvu</p>
+              <span style={{ display: 'block', paddingTop: 12, borderTop: '1px solid rgba(241,230,211,.14)', color: '#c96c4a', fontSize: 14, fontWeight: 600 }}>{featuredTicket.salesOpen ? 'View tickets & tables →' : 'View event details →'}</span>
+            </article>
+          </Link> : null}
           {filteredNight.length > 0 ? filteredNight.map((event) => (
             <Link key={event.id} href={`/event/${event.id}`}>
               <div
@@ -817,14 +830,15 @@ export default function EventsHome({ initialEvents, initialError = false, snapsh
                 </div>
               </div>
             </Link>
-          )) : (
+          )) : !showFeaturedTicket ? (
             <EmptyEventState
               unavailable={dashboardError}
-              title={dashboardError ? "We could not load the schedule" : "No upcoming night events announced"}
+              title={dashboardError ? "We could not load the schedule" : nightFilter === 'DJ Night' ? "No upcoming DJ nights announced" : "No upcoming night events announced"}
               body={dashboardError ? "Please refresh the page or call +91 96496 52222 to check the latest events." : "Confirmed live music and evening performances will appear here when announced."}
               isDark={true}
             />
-          )}
+          ) : null}
+          {dashboardError && showFeaturedTicket ? <p role="status">Other live-music listings are temporarily unavailable. Please check again shortly.</p> : null}
           </div>
         </div>
       </section>
