@@ -639,3 +639,38 @@ CAPI configuration is unaffected. Verify General Standing first in cards and
 checkout and the new **Scan booking QR** button. Exercise lookup with synthetic
 data locally; do not check in a real guest or submit a real payment during release
 checks. A code rollback uses the prior current symlinks; never restore an old DB.
+
+### Verified Pixel, booking scanner and ticket ordering deployment — 10 December 2026
+
+Both apps use `nye-20261210-pixel-scan-9e93e04`, activated at
+`2026-12-10T10:47:40Z`, from source commit
+`9e93e049d56fe7333dbf29426f13f4c1765b6bf4`. The prior release for both apps is
+`nye-20261208-ticket-whatsapp-b85e212`. Both production builds and all 55 relevant
+tests passed locally and on the VPS (16 public, 39 dashboard). Builds used an
+isolated database and disabled the WhatsApp worker until serving the live app.
+
+Activation verified both loopback services, the open/live catalog, General
+Standing first, and the production Pixel without a test-event flag. Campaign
+settings, application settings and environment files were verified unchanged.
+The dashboard still links to shared persistent data. Both services were active
+with zero automatic restarts after activation, and the existing
+`TICKET_WHATSAPP_WORKER=1` runtime flag remains enabled.
+
+Normal HTTPS checks returned 200 for the customer page, ticket catalog and six
+referenced public assets; an unknown ticket PDF token returned 404. The public
+cards show General Standing before Fan Pit. The authenticated live admin displays
+**Scan booking QR**, and its camera panel opened successfully. Scanning opens a
+booking for staff confirmation; it does not automatically check in the guest.
+An isolated synthetic QR-link lookup passed locally, and an early check-in was
+correctly rejected. Physical decoding of a printed/phone QR has not been tested.
+No real payment, customer notification or guest check-in was submitted for this
+release. Meta receipt of a real purchase event was not verified; NYE tracking is
+browser-side and remains subject to browser blocking/storage limitations.
+
+The private backup directory
+`/root/akan-nye-backups/20261210-pixel-scan-9e93e04` contains the consistent
+pre-release SQLite backup, original campaign settings, previous release pointers,
+test/build logs, isolated build data, `activated` and `release.json`. No schema
+or credential change was required. To roll back code, restore both `current`
+symlinks to `nye-20261208-ticket-whatsapp-b85e212` and restart only the two event
+services. Preserve the current shared database, bookings and WhatsApp settings.
