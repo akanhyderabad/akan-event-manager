@@ -241,3 +241,38 @@ Close sales before rollback. Preserve the new tables and paid records; never
 restore an older database automatically. Older dashboard code cannot fulfil
 ticket-sale webhooks, so reconcile outstanding payments before rollback or keep
 the new callback handler running. Legacy cover/reservation APIs remain intact.
+
+## Admin website analytics
+
+Open **New Year Ticket Sales → Analytics** (or `/admin/ticket-sales?view=analytics`).
+This report counts visits to `/` and `/new-year-2026`, New Year cart opens,
+checkout details views, and verified live paid bookings. Today, 7-day, 30-day
+and custom date ranges use Asia/Kolkata, with daily totals and refunded/net
+amounts. Ordinary event reservation funnels remain in Event Analytics.
+
+Traffic is first-party and independent of Meta/GA. A random in-memory page-load
+ID deduplicates repeated clicks/remounts. Refreshing the browser starts a new
+visit; this does not measure unique people or attributed conversion. No cookies,
+contact details, access tokens, URL query strings, IPs or referrers are stored.
+Local previews and test-mode ticketing do not contribute. Collection requires
+the promotion to be published and Razorpay mode to be live.
+
+`POST /api/dashboard/ticket-sales/track` proxies bounded, same-origin activity to
+`POST /api/ticket-sales/track`. Only the three known activity kinds and two pages
+are accepted. Requests have transient rate limits; tracking errors never block
+checkout. No payment amount or booking success is accepted from the browser.
+`GET /api/ticket-sales/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD` requires active
+staff with ticket-sales access and returns uncached aggregates (maximum 366 days).
+
+Paid bookings come from `ticket_sale_orders`, by `paid_at`, with confirmed or
+refunded live status. Gross collections use stored final totals after discounts;
+refund/net figures describe those bookings' current refund status, not cash
+movement on the refund date. Pending, expired, test and unresolved attention
+payments are excluded. Existing bookings are available immediately, but earlier
+traffic cannot be reconstructed. The report shows the tracking start time.
+
+Schema adds `ticket_web_visits` (unique visit/page/kind),
+`ticket_web_analytics_meta` (one tracking-start timestamp) and read indexes.
+Back up the shared SQLite DB before deployment, validate schema on a copy, then
+release both apps. No new secrets, environment variables or dependencies are
+required. Roll back code pointers only; retain these additive tables and data.

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TicketCatalog, TicketReceipt, TicketQuote } from '@/lib/ticket-sales';
 import { couponSelectionKey, currentCouponQuote } from '@/lib/ticket-coupons';
 import { displayTicketProducts } from '@/lib/ticket-sales';
+import { trackWebVisit } from '@/lib/web-analytics';
 import { trackTicketView, trackTicketCart, trackTicketCheckout, trackTicketPurchase } from '@/lib/ticket-marketing';
 import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
 import { foodInclusions, guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
@@ -98,7 +99,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     return current;
   }, []);
   useEffect(() => {
-    if (!viewed.current && catalog.mode === 'live') { viewed.current = true; trackTicketView(catalog); }
+    if (!viewed.current && catalog.mode === 'live') { viewed.current = true; trackTicketView(catalog); trackWebVisit('new-year', 'page_view', catalog.mode); }
   }, [catalog]);
   const refreshStatus = useCallback(async (token: string): Promise<TicketReceipt> => {
     const d = await request('status', { token });
@@ -255,7 +256,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh availability.'); }
     finally { finishPaymentAction(); }
   }
-  function chooseExperience(kind?: 'ticket' | 'table') { if (kind) setCategory(kind); setIsOpen(true); }
+  function chooseExperience(kind?: 'ticket' | 'table') { if (!checkout) trackWebVisit('new-year', 'cart_open', catalog.mode); if (kind) setCategory(kind); setIsOpen(true); }
   function clearCoupon(message = '') {
     couponRequest.current += 1; setCouponQuote(null); setCouponBusy(false); setCouponError(message);
   }
@@ -284,6 +285,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     const lines = selection.map(p => ({ productId: p.id, quantity: quantities[p.id], pricePaise: p.pricePaise }));
     const fingerprint = JSON.stringify([catalog.revision, lines, tax, discount]);
     if (checkoutTracked.current !== fingerprint) { trackTicketCheckout(catalog, lines, total); checkoutTracked.current = fingerprint; }
+    trackWebVisit('new-year', 'checkout_open', catalog.mode);
     setError(''); setStep('details');
   }
   const date = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });

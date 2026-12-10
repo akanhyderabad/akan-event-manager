@@ -406,3 +406,12 @@ See [coupon behavior and deployment notes](NEW_YEAR_TICKETING.md#discount-coupon
 Admin coupon controls and public quote/application require both apps to be
 released together. The migration adds coupon rules and immutable per-order
 discounts without changing historical order rows or campaign pricing.
+
+### Basic website analytics
+
+New Year Ticket Sales includes an Analytics tab for public homepage/New Year
+page visits, cart and checkout activity, and live paid bookings. See
+[NEW_YEAR_TICKETING.md](NEW_YEAR_TICKETING.md#admin-website-analytics) for metric
+definitions, bounded public tracking endpoints, staff-only reporting, India date
+ranges and additive SQLite tables. These counts are separate from legacy
+reservation funnels and existing Meta/GA marketing integrations.

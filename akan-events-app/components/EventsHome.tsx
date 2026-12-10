@@ -1,5 +1,6 @@
 'use client';
 
+import { trackWebVisit } from '@/lib/web-analytics';
 import type { Event } from '@/lib/types';
 import { THEMES } from '@/lib/theme';
 import Link from 'next/link';
@@ -150,6 +151,7 @@ export default function EventsHome({ initialEvents, initialError = false, snapsh
   const nightRef = useRef<HTMLDivElement>(null);
   const T = THEMES[theme];
 
+  useEffect(() => { trackWebVisit('home'); }, []);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16);
     onScroll();

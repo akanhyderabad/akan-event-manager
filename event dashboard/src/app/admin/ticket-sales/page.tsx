@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SaleConfig, SaleLine, SaleSnapshot } from '@/lib/ticket-sales-types';
 import type { TicketWhatsAppStatus } from '@/lib/ticket-whatsapp';
+import { TicketWebAnalytics } from '@/components/TicketWebAnalytics';
 import { TicketCoupons } from '@/components/TicketCoupons';
 import { TicketQrScanner } from '@/components/TicketQrScanner';
 import { extractTicketToken } from '@/lib/ticket-qr';
@@ -17,7 +18,7 @@ async function api(body?: unknown) {
 }
 export default function TicketSalesPage() {
   const [data, setData] = useState<Data | null>(null); const [config, setConfig] = useState<SaleConfig | null>(null);
-  const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [tab, setTab] = useState<'setup' | 'bookings' | 'coupons'>('setup');
+  const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [tab, setTab] = useState<'setup' | 'bookings' | 'coupons' | 'analytics'>('setup');
   const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Booking | null>(null); const [pax, setPax] = useState(1);
   const [checkedInterakt, setCheckedInterakt] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -39,7 +40,9 @@ export default function TicketSalesPage() {
     finally { setLookingUp(false); }
   }, []);
   useEffect(() => { void refresh().catch(e => setMessage(e.message));
-    const ticket = new URLSearchParams(window.location.search).get('ticket');
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'analytics') setTab('analytics');
+    const ticket = params.get('ticket');
     if (ticket) { void lookupTicket(ticket); window.history.replaceState({}, '', window.location.pathname); }
   }, [refresh, lookupTicket]);
   const selectedId = selected?.id;
@@ -90,11 +93,11 @@ export default function TicketSalesPage() {
     <header><div><p className="eyebrow">31 December 2026 · Welcome 2027</p><h1>New Year Ticket Sales</h1><p>Full payment at booking. Tickets and table packages have their own inventory.</p></div><a href="/admin/settings/razorpay">Razorpay settings ↗</a></header>
     <div className="sale-stats">{[['Collected', money(live.collected)], ['Refunded', money(live.refunded)], ['Net collected', money(live.net)], ['Confirmed guests', live.confirmedPax], ['Needs attention', live.attention]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     {(test.collected > 0 || test.attention > 0) && <p>Test payments: {money(test.collected)} · {test.confirmedPax} test guests. Excluded from live totals.</p>}
-    <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button disabled={busy} aria-pressed={tab === 'coupons'} onClick={() => { setTab('coupons'); setSelected(null); setMessage(''); }}>Discount coupons</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
+    <nav><button aria-pressed={tab === 'analytics'} onClick={() => { setTab('analytics'); setSelected(null); setMessage(''); }}>Analytics</button><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button disabled={busy} aria-pressed={tab === 'coupons'} onClick={() => { setTab('coupons'); setSelected(null); setMessage(''); }}>Discount coupons</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
     {lookingUp && <p role="status">Opening booking…</p>}
     {scannerOpen && <TicketQrScanner onDetected={token => void lookupTicket(token)} onClose={() => setScannerOpen(false)} />}
     {message && !selected && <p className="sale-message" role="status">{message}</p>}
-    {tab === 'coupons' ? <TicketCoupons /> : tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
+    {tab === 'analytics' ? <TicketWebAnalytics /> : tab === 'coupons' ? <TicketCoupons /> : tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
       <section><h2>Promotion & sales</h2><p>Draft rates are from the main Ram Miryala sheet. Review them before publishing. Phase changes are manual; table prices stay fixed.</p>
         <div className="sale-fields"><label>Linked event<select value={config.eventId} onChange={e => field('eventId', e.target.value)}><option value="">Choose the 31 December event</option>{data.events.map(e => <option key={e.id} value={e.id}>{e.name} ({e.status})</option>)}</select></label>
         <label>Active ticket phase<select value={config.activeTier} onChange={e => field('activeTier', e.target.value)}><option value="early">Early bird</option><option value="phase1">Phase 1</option><option value="phase2">Phase 2</option></select></label>

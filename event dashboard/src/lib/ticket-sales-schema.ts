@@ -28,6 +28,13 @@ export function initTicketSalesSchema(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_ticket_sale_whatsapp_state ON ticket_sale_whatsapp(state, updated_at);
     CREATE TABLE IF NOT EXISTS ticket_sale_rate_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS ticket_web_analytics_meta (id INTEGER PRIMARY KEY CHECK(id = 1), started_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS ticket_web_visits (
+      visit_id TEXT NOT NULL, page TEXT NOT NULL, kind TEXT NOT NULL, created_at INTEGER NOT NULL,
+      PRIMARY KEY (visit_id, page, kind)
+    );
+    CREATE INDEX IF NOT EXISTS idx_ticket_web_visits_time ON ticket_web_visits(created_at);
+    CREATE INDEX IF NOT EXISTS idx_ticket_orders_analytics ON ticket_sale_orders(mode, paid_at);
     CREATE TABLE IF NOT EXISTS ticket_sale_coupons (
       code TEXT PRIMARY KEY, type TEXT NOT NULL, value INTEGER NOT NULL, scope TEXT NOT NULL,
       expires_at INTEGER NOT NULL, active INTEGER NOT NULL, revision INTEGER NOT NULL,
@@ -40,6 +47,7 @@ export function initTicketSalesSchema(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_ticket_sale_discounts_code ON ticket_sale_discounts(code);
   `);
+  db.prepare('INSERT OR IGNORE INTO ticket_web_analytics_meta (id, started_at) VALUES (1, ?)').run(Date.now());
   db.prepare('INSERT OR IGNORE INTO ticket_sale_config (id, config_json) VALUES (?, ?)')
     .run('new-year-2026', JSON.stringify(defaultSaleConfig()));
 }

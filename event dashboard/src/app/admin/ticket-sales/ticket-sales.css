@@ -4,3 +4,5 @@
 .sale-checkin{border-top:1px solid #e5dfe2;margin-top:24px;padding-top:20px}.sale-checkin h3{font-size:18px;font-weight:700}.sale-checkin .sale-inline{flex-wrap:wrap}
 
 .sale-coupon-editor{scroll-margin-top:100px}.sale-coupons .sale-inline{flex-wrap:wrap}
+
+.sale-web-analytics .analytics-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.sale-web-analytics small{display:block;margin-top:8px;color:#625c63}.sale-web-analytics h3{font-size:18px;font-weight:700;margin-top:28px}.sale-web-analytics aside{line-height:1.6}.sale-web-analytics th[scope=row]{font-weight:500;white-space:nowrap}.sale-web-analytics .sale-inline{flex-wrap:wrap}@media(max-width:700px){.sale-web-analytics .analytics-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sale-web-analytics .sale-stats strong{font-size:21px}}

@@ -462,3 +462,69 @@ test('coupon migration is additive and non-discounted bookings retain their orig
   const receipt = f.sales.saleReceipt(before); assert.equal(receipt.coupon, null); assert.equal(receipt.discountPaise, 0);
   assert.equal(receipt.totalPaise, receipt.subtotalPaise + receipt.taxPaise);
 });
+
+test('web visits deduplicate repeat clicks and out-of-order requests, never accepting payments or private fields', t => {
+  const f = fixture(t); const analytics = f.load('lib/ticket-web-analytics.ts');
+  const input = { visitId: randomUUID(), page: 'new-year', kind: 'checkout_open', email: 'not-stored@example.test' };
+  analytics.recordWebVisit(input); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_web_visits').get().n, 0); // test mode
+  f.config.RAZORPAY_MODE = 'live';
+  analytics.recordWebVisit(input); analytics.recordWebVisit(input);
+  analytics.recordWebVisit({ ...input, kind: 'cart_open' }); analytics.recordWebVisit({ ...input, kind: 'page_view' });
+  const rows = f.db.prepare('SELECT * FROM ticket_web_visits').all(); assert.equal(rows.length, 3);
+  assert.equal(JSON.stringify(rows).includes('not-stored'), false);
+  analytics.recordWebVisit({ ...input, page: 'home', kind: 'page_view' });
+  assert.throws(() => analytics.recordWebVisit({ ...input, page: 'home' }));
+  assert.throws(() => analytics.recordWebVisit({ ...input, kind: 'purchase' }));
+  assert.throws(() => analytics.recordWebVisit({ ...input, visitId: 'customer-phone' }));
+  assert.throws(() => analytics.recordWebVisit({ ...input, page: '/private?token=secret' }));
+  const report = analytics.webAnalytics('2026-12-31', '2026-12-31');
+  assert.equal(report.totals.pageVisits, 2); assert.equal(report.totals.cartVisits, 1); assert.equal(report.totals.checkoutVisits, 1); assert.equal(report.totals.paidBookings, 0);
+  const started = report.startedAt; f.state.now += 5000; f.schema.initTicketSalesSchema(f.db);
+  assert.equal(analytics.webAnalytics().startedAt, started);
+});
+test('analytics uses India dates and verified live discounted totals; excludes unpaid, attention and test orders', t => {
+  const f = fixture(t); const analytics = f.load('lib/ticket-web-analytics.ts');
+  const a = f.pending(), b = f.pending(), c = f.pending(), d = f.pending(), e = f.pending();
+  const date = Date.parse('2026-12-30T18:30:00Z'); // 31 December, midnight IST
+  const update = f.db.prepare('UPDATE ticket_sale_orders SET mode = ?, status = ?, paid_at = ?, total_paise = ? WHERE id = ?');
+  update.run('live', 'confirmed', date, 123400, a.id);
+  update.run('live', 'refunded', date + 1000, 100000, b.id);
+  update.run('test', 'confirmed', date, 999999, c.id);
+  update.run('live', 'attention', date, 888888, d.id);
+  update.run('live', 'pending', null, 777777, e.id);
+  f.config.RAZORPAY_MODE = 'live';
+  f.state.now = date - 1; analytics.recordWebVisit({ visitId: randomUUID(), page: 'home', kind: 'page_view' });
+  f.state.now = date; analytics.recordWebVisit({ visitId: randomUUID(), page: 'new-year', kind: 'cart_open' });
+  f.state.now = date + 10000;
+  const report = analytics.webAnalytics('2026-12-30', '2026-12-31');
+  assert.equal(report.days[0].date, '2026-12-31'); assert.equal(report.days[0].homeVisits, 0); assert.equal(report.days[1].homeVisits, 1);
+  assert.equal(report.totals.paidBookings, 2); assert.equal(report.totals.collectedPaise, 223400); assert.equal(report.totals.refundedPaise, 100000); assert.equal(report.totals.netPaise, 123400);
+  assert.equal(analytics.webAnalytics('2026-12-30', '2026-12-30').totals.paidBookings, 0);
+  assert.throws(() => analytics.webAnalytics('2026-02-30', '2026-12-31'));
+  assert.throws(() => analytics.webAnalytics('2026-12-31', '2026-12-30'));
+  assert.throws(() => analytics.webAnalytics('2024-01-01', '2026-12-31'));
+  assert.throws(() => analytics.webAnalytics('2026-12-31', '2027-01-01'));
+});
+test('analytics reports require active ticket-sales access and disable caching', async t => {
+  const f = fixture(t); const route = f.load('app/api/ticket-sales/analytics/route.ts');
+  const req = new Request('https://events.akanhyd.com/api/ticket-sales/analytics?from=2026-12-31&to=2026-12-31');
+  f.state.role = null; assert.equal((await route.GET(req)).status, 401);
+  f.state.role = 'captain'; assert.equal((await route.GET(req)).status, 403);
+  f.state.role = 'host'; f.state.active = false; assert.equal((await route.GET(req)).status, 403);
+  f.state.active = true; const response = await route.GET(req);
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store'); assert.equal((await response.json()).ok, true);
+});
+test('visit ingestion bounds payloads, rejects cross-site input and rate limits without altering orders', async t => {
+  const f = fixture(t); f.config.RAZORPAY_MODE = 'live'; const route = f.load('app/api/ticket-sales/track/route.ts');
+  const body = { visitId: randomUUID(), page: 'home', kind: 'page_view' };
+  const headers = { origin: process.env.PUBLIC_BASE_URL ? new URL(process.env.PUBLIC_BASE_URL).origin : 'https://events.akanhyd.com' };
+  assert.equal((await route.POST(f.req(body))).status, 403);
+  assert.equal((await route.POST(f.req(body, { origin: 'https://unrelated.example' }))).status, 403);
+  assert.equal((await route.POST(f.req(body, { ...headers, 'sec-fetch-site': 'cross-site' }))).status, 403);
+  assert.equal((await route.POST(f.req({ ...body, large: 'x'.repeat(1100) }, headers))).status, 413);
+  assert.equal((await route.POST(f.req(body, headers))).status, 204);
+  for (let i = 0; i < 299; i++) await route.POST(f.req(body, headers));
+  assert.equal((await route.POST(f.req(body, headers))).status, 429);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_web_visits').get().n, 1);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_sale_orders').get().n, 0);
+});
