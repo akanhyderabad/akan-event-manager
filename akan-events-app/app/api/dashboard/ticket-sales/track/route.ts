@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server';
 import { dashboardBaseUrl, dashboardProxyHeaders } from '@/app/api/dashboard/_proxy';
 export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
-  const origin = req.headers.get('origin');
+  // OpenLiteSpeed can append an identical Origin header. Reject conflicting values.
+  const origins = (req.headers.get('origin') || '').split(',').map(value => value.trim());
+  const origin = origins[0] && origins.every(value => value === origins[0]) ? origins[0] : null;
   if (origin !== new URL(req.url).origin && origin !== 'https://events.akanhyd.com') return new Response(null, { status: 403 });
   if (req.headers.get('sec-fetch-site') === 'cross-site' || !req.headers.get('content-type')?.startsWith('application/json')) return new Response(null, { status: 403 });
   const reader = req.body?.getReader(); if (!reader) return new Response(null, { status: 400 });

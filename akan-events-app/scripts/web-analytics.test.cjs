@@ -52,3 +52,12 @@ test('public proxy rejects cross-site and oversized bodies before forwarding', a
   assert.equal((await f.post(f.req({ text: 'x'.repeat(1025) }))).status, 413);
   assert.equal(f.calls.length, 0);
 });
+
+test('identical Origin headers appended by the live proxy normalize; conflicting origins stay blocked', async () => {
+  const f = proxyFixture();
+  assert.equal((await f.post(f.req({}, { origin: 'https://events.akanhyd.com, https://events.akanhyd.com' }))).status, 204);
+  assert.equal(f.calls[0].init.headers.get('origin'), 'https://events.akanhyd.com');
+  assert.equal((await f.post(f.req({}, { origin: 'https://events.akanhyd.com, https://external.example' }))).status, 403);
+  assert.equal((await f.post(f.req({}, { origin: '' }))).status, 403);
+  assert.equal(f.calls.length, 1);
+});
