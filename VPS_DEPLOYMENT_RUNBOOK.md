@@ -710,3 +710,40 @@ Loopback public-app health requests must include `Host: events.akanhyd.com` and
 `X-Forwarded-Proto: https`; an HTTP-only request receives the site's expected
 HTTPS redirect. The first activation check omitted those headers and reverted
 the dashboard automatically; the corrected check passed before the final switch.
+
+### Discount coupons — 10 December 2026
+
+Released coupon commit `a65cf5f3a2aa321da478bf542a44cd6c7b4d5522` in both apps.
+Combined source revision `9af830f9c03897127551118d27a07fa2c33f53c3` also preserves
+the already-live homepage/search changes from `fa64987`. The release was applied
+as a focused patch to the existing server trees after verifying every affected
+file against its reviewed base, preserving other live source and assets.
+
+- Dashboard: `/home/events.akanhyd.com/app/releases/nye-20261210-coupons-9af830f`.
+- Public: `/home/events.akanhyd.com/public-app/releases/nye-20261210-coupons-9af830f`.
+- Prior dashboard: `nye-20261210-checkin-feedback-fcf2a2f`.
+- Prior public: `seo-20261210-discovery-fa64987`.
+- Private backups/logs: `/root/akan-nye-backups/20261210-coupons-9af830f`.
+
+Both apps built successfully on Linux/Node 20. Dashboard regressions passed
+49 checks; public checkout/marketing/coupon/search regressions passed 23.
+The additive coupon schema was explicitly initialized on a private backup copy
+and checked for integrity and unchanged historical amounts before activation.
+Next build alone does not initialize this schema. A second consistent backup
+was taken immediately before switching the two current symlinks.
+
+After activation, both event services were active, sales remained open in live
+mode, the public asset prefix was retained, and the WhatsApp worker remained
+enabled. Existing configuration, campaign settings and prior order amounts
+were verified unchanged. The new coupon tables were empty. Live browser checks
+verified the authenticated coupon form, guest code entry and invalid-code
+rejection through the public proxy, without issuing an order or sending a
+message. All valid-discount payment tests used mocked Razorpay and synthetic data.
+No production coupon was created.
+
+For loopback public health checks, send `Host: events.akanhyd.com` and
+`X-Forwarded-Proto: https`; otherwise the HTTPS redirect is expected.
+Rollback only the two code symlinks to the prior targets and restart the event
+services. Retain the shared SQLite database and additive coupon tables. Stored
+payment amounts remain valid, but the preceding release omits coupon entry,
+management and discount breakdowns; prefer a forward fix once coupons are used.
