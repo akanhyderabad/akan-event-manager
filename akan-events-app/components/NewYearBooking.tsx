@@ -238,7 +238,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
       if (current && receipt?.status !== current.status) return;
       const d = await request('catalog');
       setCatalog(d.catalog); activeToken.current = null; receiptRef.current = null; setCheckout(null); setReceipt(null);
-      setAccepted(false); setQuantities({}); setStep('tickets'); checkoutRequest.current = null;
+      setAccepted(false); setQuantities({}); setStep('tickets'); checkoutRequest.current = null; checkoutTracked.current = '';
       try { localStorage.removeItem(storageKey); } catch {}
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh availability.'); }
     finally { finishPaymentAction(); }
