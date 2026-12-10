@@ -150,6 +150,46 @@ test('partial check-in counts are atomic, duplicate-safe and bounded; refunds vo
   assert.equal(f.sales.captureSale(f.payment(refundable), 'repeat webhook').status, 'refunded');
   assert.throws(() => f.sales.checkInSale(refundable.id, 1, randomUUID(), 'staff'), /confirmed/);
 });
+test('check-in gives the exact opening time and updates both receipt and list only inside the saved admission window', async t => {
+  const f = fixture(t); f.config.RAZORPAY_MODE = 'live'; f.config.RAZORPAY_KEY_ID = 'rzp_live_synthetic';
+  f.state.now = Date.parse('2026-12-10T16:30:00+05:30');
+  const c = f.sales.saleConfig(); c.endsAt = '2026-12-31T22:00:00+05:30'; f.sales.saveSaleConfig(c, 'test');
+  const o = f.pending(f.input([{ productId: 'standing-couple', quantity: 2 }])); f.sales.captureSale(f.payment(o), 'test');
+  const route = f.load('app/api/ticket-sales/admin/route.ts');
+  const requestId = randomUUID(); const body = { action: 'checkin', id: o.id, pax: 1, requestId };
+  const early = await route.POST(f.req(body));
+  assert.equal(early.status, 409);
+  const error = (await early.json()).message;
+  assert.match(error, /31 December 2026/); assert.match(error, /5:00/); assert.match(error, /IST/);
+  assert.equal(f.sales.saleOrder(o.id).checked_in_pax, 0);
+  // Later promotion edits must not change the schedule printed on this ticket.
+  const changed = f.sales.saleConfig(); changed.startsAt = '2026-12-31T23:00:00+05:30'; changed.endsAt = '2027-01-01T02:00:00+05:30'; f.sales.saveSaleConfig(changed, 'test');
+  f.state.now = Date.parse('2026-12-31T17:00:00+05:30') - 1;
+  assert.equal((await route.POST(f.req(body))).status, 409);
+  f.state.now += 1;
+  const admitted = await route.POST(f.req(body)); assert.equal(admitted.status, 200);
+  assert.equal((await admitted.json()).booking.checkedInPax, 1);
+  assert.equal((await (await route.POST(f.req(body))).json()).booking.checkedInPax, 1);
+  assert.equal((await (await route.GET()).json()).orders.find(b => b.id === o.id).checkedInPax, 1);
+  f.state.now = Date.parse('2026-12-31T22:00:00+05:30') - 1;
+  assert.equal((await route.POST(f.req({ ...body, requestId: randomUUID() }))).status, 200);
+  f.state.now += 1;
+  const closed = await route.POST(f.req({ ...body, requestId: randomUUID() }));
+  assert.equal(closed.status, 409); assert.match((await closed.json()).message, /Check-in closed/);
+  assert.equal(f.sales.saleOrder(o.id).checked_in_pax, 2);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM ticket_sale_checkins').get().n, 2);
+  assert.equal(f.state.audits.filter(a => a.action === 'ticket_sale_checkin').length, 2);
+});
+test('check-in window rejects invalid schedules and reports open and closed times in India time', t => {
+  const f = fixture(t); const { ticketCheckInWindow } = f.load('lib/ticket-checkin.ts');
+  const event = { startsAt: '2026-12-31T15:30:00Z', endsAt: '2026-12-31T16:30:00Z' };
+  assert.equal(ticketCheckInWindow(event, Date.parse('2026-12-31T11:30:00Z')).state, 'open');
+  const closed = ticketCheckInWindow(event, Date.parse(event.endsAt));
+  assert.equal(closed.state, 'closed'); assert.match(closed.message, /10:00/); assert.match(closed.message, /IST/);
+  for (const bad of [{ ...event, startsAt: '' }, { ...event, endsAt: 'invalid' }, { ...event, endsAt: event.startsAt }]) {
+    assert.equal(ticketCheckInWindow(bad).state, 'invalid');
+  }
+});
 test('checkout route reuses its gateway order and rejects tampered verification before fetching payment', async t => {
   const f = fixture(t); const body = f.input(); const route = f.load('app/api/ticket-sales/checkout/route.ts');
   const one = await (await route.POST(f.req(body))).json(); const two = await (await route.POST(f.req(body))).json();

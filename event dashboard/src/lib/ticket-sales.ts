@@ -5,6 +5,7 @@ import { getEvent } from './events';
 import { logAudit } from './audit';
 import { getRazorpayConfig } from './razorpay';
 import { defaultSaleConfig, type SaleConfig, type SaleLine, type SaleOrder, type SaleSnapshot } from './ticket-sales-types';
+import { ticketCheckInWindow } from './ticket-checkin';
 
 export class SaleError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -228,7 +229,8 @@ export function checkInSale(id: string, pax: number, requestId: string, actor: s
     const o = saleOrder(id); assert(o && o.status === 'confirmed', 'Only confirmed tickets can be checked in.', 409);
     assert(o!.mode === 'live', 'Test tickets cannot be used for entry.', 409);
     const event = JSON.parse(o!.snapshot_json) as SaleSnapshot;
-    assert(Date.now() >= Date.parse(event.startsAt) - 4 * 3600000 && Date.now() < Date.parse(event.endsAt), 'Check-in opens four hours before the event and closes at the event end.', 409);
+    const window = ticketCheckInWindow(event);
+    assert(window.state === 'open', window.message, 409);
     assert(Number.isSafeInteger(pax) && pax > 0 && pax <= o!.pax - o!.checked_in_pax, 'Invalid guest count or all guests already checked in.', 409);
     db.prepare('UPDATE ticket_sale_orders SET checked_in_pax = checked_in_pax + ? WHERE id = ?').run(pax, id);
     db.prepare('INSERT INTO ticket_sale_checkins VALUES (?, ?, ?, ?, ?)').run(requestId, id, pax, actor, Date.now());

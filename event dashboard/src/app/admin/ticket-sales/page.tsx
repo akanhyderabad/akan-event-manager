@@ -4,6 +4,7 @@ import type { SaleConfig, SaleLine, SaleSnapshot } from '@/lib/ticket-sales-type
 import type { TicketWhatsAppStatus } from '@/lib/ticket-whatsapp';
 import { TicketQrScanner } from '@/components/TicketQrScanner';
 import { extractTicketToken } from '@/lib/ticket-qr';
+import { ticketCheckInWindow } from '@/lib/ticket-checkin';
 import './ticket-sales.css';
 
 type Booking = { whatsapp: TicketWhatsAppStatus; id: string; status: string; name: string; phone: string; email: string; lines: SaleLine[]; event: SaleSnapshot; totalPaise: number; pax: number; checkedInPax: number; mode: string; paidAt: number | null; paymentId: string | null; refund?: { method: string; reference: string; reason: string } | null };
@@ -20,6 +21,7 @@ export default function TicketSalesPage() {
   const [checkedInterakt, setCheckedInterakt] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const selectedPanel = useRef<HTMLElement>(null);
   const [refund, setRefund] = useState({ method: 'upi', reference: '', reason: '', paid: false });
   const acting = useRef(false);
@@ -39,23 +41,50 @@ export default function TicketSalesPage() {
     const ticket = new URLSearchParams(window.location.search).get('ticket');
     if (ticket) { void lookupTicket(ticket); window.history.replaceState({}, '', window.location.pathname); }
   }, [refresh, lookupTicket]);
-  useEffect(() => { if (selected) { selectedPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); selectedPanel.current?.focus({ preventScroll: true }); } }, [selected]);
-  async function act(body: unknown, success: string) {
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId) return;
+    selectedPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    selectedPanel.current?.focus({ preventScroll: true });
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [selectedId]);
+  async function act(body: unknown, success: string | ((booking: Booking) => string)) {
     if (acting.current) return;
     acting.current = true;
     setBusy(true); setMessage('');
-    try { const d = await api(body); if (d.booking) setSelected(d.booking); checkinRequest.current = null; await refresh(); setMessage(success); setCheckedInterakt(false); }
+    try {
+      const d = await api(body);
+      if (d.booking) {
+        setSelected(d.booking);
+        setData(current => current ? { ...current, orders: current.orders.map(o => o.id === d.booking.id ? d.booking : o) } : current);
+      }
+      checkinRequest.current = null;
+      const notice = typeof success === 'function' ? success(d.booking) : success;
+      setMessage(notice); setCheckedInterakt(false);
+      try { await refresh(); }
+      catch { setMessage(`${notice} The latest action was saved, but the full list could not be refreshed. Refresh the page to reload it.`); }
+    }
     catch (e) { setMessage(e instanceof Error ? e.message : 'Request failed.'); } finally { setBusy(false); acting.current = false; }
   }
   function checkin(id: string) {
+    if (!selected || selected.id !== id) return;
+    const window = ticketCheckInWindow(selected.event);
+    if (window.state !== 'open') { setNow(Date.now()); setMessage(window.message); return; }
+    if (!Number.isSafeInteger(pax) || pax < 1 || pax > selected.pax - selected.checkedInPax) { setMessage('Enter a whole number of guests, up to the remaining guest count.'); return; }
     const fingerprint = `${id}:${pax}`;
     if (checkinRequest.current?.fingerprint !== fingerprint) checkinRequest.current = { fingerprint, id: crypto.randomUUID() };
-    void act({ action: 'checkin', id, pax, requestId: checkinRequest.current.id }, 'Guests checked in.');
+    void act({ action: 'checkin', id, pax, requestId: checkinRequest.current.id }, b => `${pax} ${pax === 1 ? 'guest' : 'guests'} checked in. ${b.checkedInPax}/${b.pax} guests have arrived.`);
   }
   if (!data || !config) return <main className="ticket-admin"><h1>New Year Ticket Sales</h1><p role="status">{message || 'Loading…'}</p></main>;
   function field(key: keyof SaleConfig, value: unknown) { setConfig(c => c ? { ...c, [key]: value } : c); }
   const orders = data.orders.filter(o => `${o.id} ${o.name} ${o.phone} ${o.status}`.toLowerCase().includes(search.toLowerCase()));
   const live = data.totals.find(t => t.mode === 'live')!; const test = data.totals.find(t => t.mode === 'test')!;
+  const checkinWindow = selected ? ticketCheckInWindow(selected.event, now) : null;
+  const remaining = selected ? selected.pax - selected.checkedInPax : 0;
+  const checkinAllowed = selected?.status === 'confirmed' && selected.mode === 'live' && remaining > 0 && checkinWindow?.state === 'open';
+  const validPax = Number.isSafeInteger(pax) && pax >= 1 && pax <= remaining;
   return <main className="ticket-admin">
     <header><div><p className="eyebrow">31 December 2026 · Welcome 2027</p><h1>New Year Ticket Sales</h1><p>Full payment at booking. Tickets and table packages have their own inventory.</p></div><a href="/admin/settings/razorpay">Razorpay settings ↗</a></header>
     <div className="sale-stats">{[['Collected', money(live.collected)], ['Refunded', money(live.refunded)], ['Net collected', money(live.net)], ['Confirmed guests', live.confirmedPax], ['Needs attention', live.attention]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
@@ -63,7 +92,7 @@ export default function TicketSalesPage() {
     <nav><button onClick={() => setTab('setup')} aria-pressed={tab === 'setup'}>Event & pricing</button><button onClick={() => setTab('bookings')} aria-pressed={tab === 'bookings'}>Bookings & check-in ({data.orders.length})</button><button className="primary" disabled={busy || lookingUp} onClick={() => { setTab('bookings'); setSelected(null); setMessage(''); setScannerOpen(true); }}>Scan booking QR</button></nav>
     {lookingUp && <p role="status">Opening booking…</p>}
     {scannerOpen && <TicketQrScanner onDetected={token => void lookupTicket(token)} onClose={() => setScannerOpen(false)} />}
-    {message && <p className="sale-message" role="status">{message}</p>}
+    {message && !selected && <p className="sale-message" role="status">{message}</p>}
     {tab === 'setup' ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'save', config }, 'Settings saved. Existing bookings keep their original price and terms.'); }}>
       <section><h2>Promotion & sales</h2><p>Draft rates are from the main Ram Miryala sheet. Review them before publishing. Phase changes are manual; table prices stay fixed.</p>
         <div className="sale-fields"><label>Linked event<select value={config.eventId} onChange={e => field('eventId', e.target.value)}><option value="">Choose the 31 December event</option>{data.events.map(e => <option key={e.id} value={e.id}>{e.name} ({e.status})</option>)}</select></label>
@@ -83,7 +112,7 @@ export default function TicketSalesPage() {
         {(['inclusions','terms','cancellationPolicy'] as const).map(key => <label key={key}>{({ inclusions: 'Food, drink & package inclusions', terms: 'Entry terms & age requirements', cancellationPolicy: 'Cancellation & refund policy' })[key]}<textarea rows={4} value={config[key]} onChange={e => field(key, e.target.value)} /></label>)}
       </section><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
     </form> : <section><h2>Bookings & check-in</h2><p>Use Scan booking QR above to open the guest’s admission pass, or find the guest below. Check-in is available from four hours before the event.</p><input aria-label="Find booking" placeholder="Name, phone, booking ID or status" value={search} onChange={e => setSearch(e.target.value)} />
-      <div className="sale-table-wrap"><table><thead><tr><th>Guest</th><th>Packages</th><th>Paid</th><th>Status</th><th>WhatsApp</th><th>Guests in</th><th /></tr></thead><tbody>{orders.map(o => <tr key={o.id}><td>{o.name}<small>{o.phone}<br />{o.id}{o.mode === 'test' ? ' · TEST' : ''}</small></td><td>{o.lines.map(l => `${l.quantity} × ${l.name}`).join(', ')}</td><td>{o.paidAt ? money(o.totalPaise) : 'Awaiting payment'}</td><td>{o.status}</td><td>{o.whatsapp.state.replaceAll("_", " ")}</td><td>{o.checkedInPax}/{o.pax}</td><td><button onClick={() => { setSelected(o); setCheckedInterakt(false); setRefund({ method: 'upi', reference: '', reason: '', paid: false }); }}>View</button></td></tr>)}</tbody></table></div>
+      <div className="sale-table-wrap"><table><thead><tr><th>Guest</th><th>Packages</th><th>Paid</th><th>Status</th><th>WhatsApp</th><th>Guests in</th><th /></tr></thead><tbody>{orders.map(o => <tr key={o.id}><td>{o.name}<small>{o.phone}<br />{o.id}{o.mode === 'test' ? ' · TEST' : ''}</small></td><td>{o.lines.map(l => `${l.quantity} × ${l.name}`).join(', ')}</td><td>{o.paidAt ? money(o.totalPaise) : 'Awaiting payment'}</td><td>{o.status}</td><td>{o.whatsapp.state.replaceAll("_", " ")}</td><td>{o.checkedInPax}/{o.pax}</td><td><button disabled={busy} onClick={() => { setSelected(o); setMessage(''); setPax(1); checkinRequest.current = null; setCheckedInterakt(false); setRefund({ method: 'upi', reference: '', reason: '', paid: false }); }}>View</button></td></tr>)}</tbody></table></div>
     </section>}
     {selected && <section ref={selectedPanel} tabIndex={-1} className="sale-selected"><button className="close" onClick={() => setSelected(null)}>Close</button><h2>{selected.name}</h2><p>{selected.id} · {selected.status} {selected.mode === 'test' ? '· TEST' : ''}</p><p>{selected.phone} · {selected.email}</p><ul>{selected.lines.map(l => <li key={l.productId}>{l.quantity} × {l.name} · {l.quantity * l.pax} guests · {money(l.quantity * l.pricePaise)}</li>)}</ul><p>{selected.paidAt ? `Paid ${money(selected.totalPaise)} · ${selected.paymentId}` : 'Payment pending'} · {selected.checkedInPax}/{selected.pax} guests checked in</p>
       {selected.status === 'confirmed' && <p><a href={`/api/ticket-sales/admin/pass/${selected.id}`} rel="noreferrer">Download guest QR pass ↓</a></p>}
@@ -97,7 +126,13 @@ export default function TicketSalesPage() {
         <button disabled={busy} onClick={() => void refresh().catch(e => setMessage(e.message))}>Refresh status</button></div>
       </div>}
       {selected.status === 'attention'  && <aside>Payment received after availability or event validity changed. No pass was issued. Contact the guest and arrange a refund, then record it below.</aside>}
-      {selected.status === 'confirmed' && <div className="sale-inline"><label>Guests arriving<input type="number" min="1" max={selected.pax - selected.checkedInPax} value={pax} onChange={e => setPax(Number(e.target.value))} /></label><button disabled={busy || selected.checkedInPax >= selected.pax} onClick={() => checkin(selected.id)}>Check in guests</button></div>}
+      {selected.status === 'confirmed' && <div className="sale-checkin">
+        <h3>Guest check-in</h3>
+        <p id="checkin-availability" className={checkinAllowed ? '' : 'sale-message'}>{selected.mode !== 'live' ? 'Test tickets cannot be used for entry.' : remaining <= 0 ? 'All guests on this booking are checked in.' : checkinWindow?.message}</p>
+        <div className="sale-inline"><label>Guests arriving<input type="number" min="1" max={Math.max(1, remaining)} step="1" disabled={busy || !checkinAllowed} value={pax} onChange={e => setPax(Number(e.target.value))} /></label><button aria-describedby="checkin-availability" disabled={busy || !checkinAllowed || !validPax} onClick={() => checkin(selected.id)}>{remaining <= 0 ? 'All guests checked in' : checkinWindow?.state === 'before' ? 'Check-in not open yet' : 'Check in guests'}</button></div>
+        {checkinAllowed && !validPax && <p role="alert">Enter a whole number from 1 to {remaining}.</p>}
+      </div>}
+      {message && <p className="sale-message" role="status">{message}</p>}
       {['confirmed','attention'].includes(selected.status) && selected.checkedInPax === 0 && <details><summary>Record a full refund already paid</summary><p>This records money you have already returned and invalidates the pass. It does not send a Razorpay refund.</p><div className="sale-fields"><label>Refund method<select value={refund.method} onChange={e => setRefund({ ...refund, method: e.target.value })}>{['upi','cash','card','bank','razorpay'].map(v => <option key={v}>{v}</option>)}</select></label><label>Refund reference<input value={refund.reference} onChange={e => setRefund({ ...refund, reference: e.target.value })} /></label></div><label>Reason<input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} /></label><label className="check"><input type="checkbox" checked={refund.paid} onChange={e => setRefund({ ...refund, paid: e.target.checked })} /> I have returned {money(selected.totalPaise)} to this guest.</label><button disabled={busy || !refund.paid} onClick={() => void act({ action: 'refund', id: selected.id, ...refund }, 'Full refund recorded; pass invalidated.')}>Record full refund</button></details>}
       {selected.refund && <p>Refund: {selected.refund.method} · {selected.refund.reference} · {selected.refund.reason}</p>}
     </section>}

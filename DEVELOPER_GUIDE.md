@@ -381,3 +381,21 @@ or historical orders are changed.
 Checks: public `scripts/ticket-marketing.test.cjs` and `ticket-checkout.test.cjs`;
 dashboard `scripts/ticket-qr.test.cjs`, `ticket-sales.test.cjs`,
 `ticket-guest-details.test.cjs` and `wallet-voucher.test.cjs`, plus both builds.
+
+### Check-in availability and feedback
+
+The selected booking now shows its exact check-in opening/closing time in IST
+beside the disabled/enabled admission controls. `ticket-checkin.ts` shares the
+four-hour window calculation between UI and server and uses the saved booking
+schedule, not later campaign edits. The server remains authoritative; no early
+entry override is introduced. A ticket scan validates/opens the booking without
+recording attendance. The UI rechecks the clock while the booking is open.
+
+Action results appear in the selected booking panel. Successful check-ins update
+both the selected receipt and the booking-list count immediately from the server
+response; a subsequent list-refresh failure cannot hide that saved result. The
+panel only scrolls/focuses when choosing a different booking, so a count update
+does not move staff away from the check-in controls. Request IDs still protect
+retries from duplicate admission. Regression tests exercise the exact opening
+and closing boundaries, unchanged counts on rejection, replay handling, and the
+updated receipt/list response using synthetic bookings.
