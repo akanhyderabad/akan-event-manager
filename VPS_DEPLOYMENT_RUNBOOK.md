@@ -674,3 +674,39 @@ test/build logs, isolated build data, `activated` and `release.json`. No schema
 or credential change was required. To roll back code, restore both `current`
 symlinks to `nye-20261208-ticket-whatsapp-b85e212` and restart only the two event
 services. Preserve the current shared database, bookings and WhatsApp settings.
+
+### Verified check-in feedback deployment — 10 December 2026
+
+The dashboard now uses `nye-20261210-checkin-feedback-fcf2a2f`, source commit
+`fcf2a2f374cdc86a8b781b0f6eb40e57a42cb6f7`. The public app remains on
+`nye-20261210-pixel-scan-9e93e04`. Only the dashboard service was restarted.
+Rollback the dashboard `current` symlink to
+`nye-20261210-pixel-scan-9e93e04` if needed; preserve shared data.
+
+The issue reported on 10 December was an attempt before the saved admission
+window: these tickets open at 17:00 IST on 31 December 2026. The server rejected
+entry correctly, but its message was above the list and outside the selected
+booking view. The new panel shows the exact time beside disabled controls and
+keeps action results near them. Server-confirmed counts immediately update the
+detail panel and list; a subsequent refresh error cannot hide a saved action.
+The original window, role checks and duplicate-request protections remain.
+
+Dashboard production builds and all 24 relevant check-in/QR tests passed locally
+and on the VPS. A local synthetic booking was checked in as 0/2 → 1/2 → 2/2;
+the complete booking then disabled further admission. A future ticket showed
+the exact opening time with disabled controls. The authenticated production UI
+was verified read-only against the reported booking, showing the same opening
+message and its unchanged 0/1 count. No production guest was checked in or sent
+a message during verification.
+
+Private backup and build records:
+`/root/akan-nye-backups/20261210-checkin-feedback-fcf2a2f` includes the consistent
+pre-release DB, prior pointers, isolated build data, test/build logs and
+`release.json`. Activation confirmed healthy services, the unchanged public
+release, campaign/settings/check-in aggregates and enabled WhatsApp worker.
+No schema or environment change was required.
+
+Loopback public-app health requests must include `Host: events.akanhyd.com` and
+`X-Forwarded-Proto: https`; an HTTP-only request receives the site's expected
+HTTPS redirect. The first activation check omitted those headers and reverted
+the dashboard automatically; the corrected check passed before the final switch.
