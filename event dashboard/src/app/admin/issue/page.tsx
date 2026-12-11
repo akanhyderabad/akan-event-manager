@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/format';
 import { PhoneInput } from '@/components/PhoneInput';
 import { ReservationSearch, type ReservationSearchHit } from '@/components/ReservationSearch';
 import type { Event } from '@/lib/events';
+import { defaultIssueEventId } from '@/lib/issue-event-selection';
 import { hasAtMostTwoDecimals, MAX_WALLET_AMOUNT_INR } from '@/lib/money';
 import { COLLECTION_METHODS, type CollectionMethod } from '@/lib/collection-types';
 
@@ -110,10 +111,7 @@ function IssueClient() {
       if (!d.ok) return;
       const list: Event[] = d.events || [];
       setEvents(list);
-      const chosen = preferredEventId && list.some((e) => e.id === preferredEventId)
-        ? preferredEventId
-        : (list.find((e) => e.status === 'live')?.id || list[0]?.id || '');
-      setEventId(chosen);
+      setEventId((current) => defaultIssueEventId(list, preferredEventId || current));
     }).catch(() => {});
 
     if (reservationId) {

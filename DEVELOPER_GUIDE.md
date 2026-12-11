@@ -89,6 +89,15 @@ git diff --check
 
 Dashboard pricing tests use `node:test` and require a TypeScript runner such as `tsx`, as described in `src/lib/pricing.test.ts`. Do not treat the dashboard's `next lint` script as verified lint coverage: confirm a supported lint configuration before relying on it. Public builds fetch Google fonts via `next/font`; restricted network access can prevent a build. Report failures and distinguish environment limitations from code failures.
 
+### Issue Cover default event
+
+Issue Cover chooses today's live event using Asia/Kolkata calendar dates, then
+the nearest upcoming live event, or the most recent past live event when there
+are no upcoming dates. If no event is live, the same date rule applies to all
+events. A valid explicit event link or already-selected event takes precedence.
+The event list order is unchanged, and staff can still choose another event.
+Check: `node --test scripts/issue-event-selection.test.cjs` in the dashboard.
+
 ### Cover collections page
 
 `/admin/cover-collections` displays collections for the selected event using authenticated
