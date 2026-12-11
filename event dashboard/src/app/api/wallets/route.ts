@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { issueWallet, listWallets } from '@/lib/wallet';
 import { formatExpiry } from '@/lib/expiry';
-import { getSession } from '@/lib/auth';
+import { getSession, requireRole } from '@/lib/auth';
 import { sendWalletPassWhatsApp } from '@/lib/whatsapp/wallet-pass-send';
 import { getConfig } from '@/lib/db';
 import QRCode from 'qrcode';
@@ -20,8 +20,10 @@ const VALID_METHODS: PaymentMethod[] = ['cash', 'upi', 'card', 'online', 'razorp
 
 export async function GET() {
   try {
-    const wallets = listWallets();
-    return NextResponse.json({ ok: true, wallets });
+    const session = await requireRole(['host', 'manager', 'entry', 'captain', 'cashier']);
+    if ('forbidden' in session) return NextResponse.json({ ok: false, message: session.message }, { status: session.status });
+    const wallets = listWallets().map(({ pin_hash: _pinHash, ...wallet }) => wallet);
+    return NextResponse.json({ ok: true, wallets }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) {
     return NextResponse.json({ ok: false, message: errMsg(err) }, { status: 500 });
   }
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
     const qrDataUrl = await QRCode.toDataURL(captainUrl, { width: 360, margin: 2 });
 
     // Fire-and-forget WhatsApp send of the configured pass. Never blocks the door
-    // staff's response — they get their PIN + QR immediately, the customer
+    // staff's response — they get the QR immediately, the customer
     // receives WhatsApp seconds later in parallel. Toggle gated by config
     // (AUTO_SEND_WHATSAPP_PASS = '1' to enable).
     let whatsappQueued = false;
@@ -94,7 +96,6 @@ export async function POST(req: NextRequest) {
         txnId: result.txnId,
         origin,
         qrCodeId: result.qrCodeId,
-        pin: result.pin,
         actor: session.name,
       }).catch(() => { /* logged via audit; never block this request */ });
     }
@@ -103,7 +104,6 @@ export async function POST(req: NextRequest) {
       ok: true,
       txnId: result.txnId,
       qrCodeId: result.qrCodeId,
-      pin: result.pin,
       balance: result.balance,
       expiresAt: result.expiresAt,
       expiresAtLabel: formatExpiry(result.expiresAt),

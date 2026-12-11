@@ -34,7 +34,6 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
   const [reload, setReload] = useState(0);
   const [qr, setQr] = useState('');
   const [qrError, setQrError] = useState(false);
-  const [pin, setPin] = useState('');
   const [action, setAction] = useState<'send' | 'pdf' | 'image' | null>(null);
   const [sendStatus, setSendStatus] = useState<'idle' | 'accepted' | 'uncertain'>('idle');
   const [retryConfirmed, setRetryConfirmed] = useState(false);
@@ -98,10 +97,6 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
 
   async function sendVoucher() {
     if (!wallet || !sendAllowed || actionInFlight.current || (needsConfirmation && !retryConfirmed)) return;
-    if (pin && !/^\d{4,12}$/.test(pin)) {
-      setActionError('Enter the original PIN as 4–12 digits, including any leading zero, or leave it blank.');
-      return;
-    }
     actionInFlight.current = true;
     setAction('send');
     setActionError('');
@@ -112,13 +107,12 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
     try {
       const response = await fetch(`/api/whatsapp/wallet-pass/${encodeURIComponent(wallet.txnId)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: 'pdf', ...(pin ? { pin } : {}) }),
+        body: JSON.stringify({ format: 'pdf' }),
         signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.message || 'Could not confirm sending the voucher.');
       setSendStatus('accepted');
-      setPin('');
       setMessage('Accepted by WhatsApp provider. Delivery to the guest is not yet confirmed. Check Interakt for delivery status.');
     } catch (error) {
       setSendStatus('uncertain');
@@ -202,11 +196,7 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
               <section aria-labelledby="history-voucher-send-heading" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <h3 id="history-voucher-send-heading" className="font-semibold">Send cover voucher</h3>
                 <p className="mt-1 text-sm text-slate-700">Send the PDF voucher again to <strong>{wallet.guestPhone || 'the saved guest number'}</strong>.</p>
-                <p className="mt-2 text-sm text-slate-600">The original PIN cannot be shown again. If you have it, enter it below to include it in the WhatsApp message. Otherwise, the voucher will be sent without a PIN.</p>
-                <label htmlFor="history-voucher-pin" className="label mt-3">Original PIN (optional)</label>
-                <input id="history-voucher-pin" className="input" type="password" inputMode="numeric" autoComplete="off"
-                  maxLength={12} value={pin} disabled={!sendAllowed || action !== null}
-                  onChange={(event) => setPin(event.target.value)} placeholder="Leave blank to send only the voucher" />
+                <p className="mt-2 text-sm text-slate-600">The PIN is included automatically in the guest’s WhatsApp message and stays hidden from staff. Older wallets receive a new PIN on their first resend; the previous PIN will stop working.</p>
                 <p className="mt-3 text-xs text-slate-600">Check WhatsApp delivery in Interakt before sending another copy.</p>
                 {needsConfirmation && <label className="mt-3 flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1" checked={retryConfirmed} disabled={action !== null}

@@ -8,6 +8,7 @@ import { getEvent } from './events';
 import { markReservationConverted } from './reservations';
 import type { WalletWithGuest, PaymentMethod } from './types';
 import { ensureWalletQrCode, resolveWalletQrCode } from './wallet-qr-codes';
+import { protectWalletPin, saveWalletDeliveryPin } from './wallet-pin-delivery';
 import {
   isValidNonNegativeMoney,
   MAX_WALLET_AMOUNT_INR,
@@ -76,6 +77,7 @@ export async function issueWallet(input: IssueWalletInput): Promise<IssueWalletR
   const txnId = generateTxnId(venueName);
   const pin = generatePin(pinLength);
   const pinHash = await hashPin(pin);
+  const pinEnvelope = protectWalletPin(db, txnId, pin);
   const now = Date.now();
 
   const tx = db.transaction(() => {
@@ -97,6 +99,7 @@ export async function issueWallet(input: IssueWalletInput): Promise<IssueWalletR
       input.eventId || null,
       input.reservationId || null,
     );
+    saveWalletDeliveryPin(db, txnId, pinEnvelope);
     return ensureWalletQrCode(db, txnId);
   });
   const qrCodeId = tx.immediate();

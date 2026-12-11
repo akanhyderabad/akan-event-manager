@@ -137,7 +137,6 @@ export async function POST(req: NextRequest) {
     // /admin/issue. Same fire-and-forget pattern as POST /api/wallets.
     let walletInfo: {
       txnId: string;
-      pin: string;
       balance: number;
       expiresAt: number;
       whatsappQueued: boolean;
@@ -186,14 +185,12 @@ export async function POST(req: NextRequest) {
           txnId: result.txnId,
           origin,
           qrCodeId: result.qrCodeId,
-          pin: result.pin,
           actor: session.name,
         }).catch(() => { /* never block ticket create */ });
       }
 
       walletInfo = {
         txnId: result.txnId,
-        pin: result.pin,
         balance: result.balance,
         expiresAt: result.expiresAt,
         whatsappQueued,

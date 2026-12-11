@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
  * Force-sends regardless of AUTO_SEND_WHATSAPP_PASS toggle — the operator
  * making this call IS the decision.
  *
- * Body (optional): { format?: 'image' | 'pdf', qrCodeId?: string, pin?: string }.
- * Uses the stored recipient. A supplied PIN is checked against the wallet and
- * included only in the document message body, never the PDF or its signed URL.
+ * Body: { format?: 'image' | 'pdf' }. Uses the stored recipient and server-only
+ * PIN. Legacy request PIN/display-ID fields are ignored; no credential is
+ * accepted from or returned to staff. PINs appear only in document messages.
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: string }> }) {
   const session = await requireRole(['host', 'manager', 'entry']);
@@ -27,20 +27,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: str
   }
 
   const { txnId } = await ctx.params;
-  const body = await req.json().catch(() => null) as { qrCodeId?: string; format?: 'image' | 'pdf'; pin?: string } | null;
+  const body = await req.json().catch(() => null) as { format?: 'image' | 'pdf' } | null;
   if (!body || typeof body !== 'object' || Array.isArray(body) || (body.format !== undefined && body.format !== 'image' && body.format !== 'pdf')) {
     return NextResponse.json({ ok: false, message: 'Invalid voucher format.' }, { status: 400 });
   }
-  if (body.pin !== undefined && (typeof body.pin !== 'string' || !/^\d{4,12}$/.test(body.pin))) {
-    return NextResponse.json({ ok: false, message: 'Enter the issued PIN as digits, including any leading zero.' }, { status: 400 });
-  }
-
   const origin = resolveRequestOrigin(req);
   const result = await sendWalletPassWhatsApp({
     txnId,
     origin,
-    qrCodeId: body.qrCodeId,
-    pin: body.pin,
     actor: session.name,
     force: true,
     format: body.format,
@@ -56,5 +50,5 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: str
     ok: true,
     messageId: result.messageId,
     message: 'Accepted by WhatsApp provider. Delivery is not yet confirmed.',
-  });
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

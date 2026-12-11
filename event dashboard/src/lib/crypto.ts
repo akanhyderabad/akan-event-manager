@@ -1,11 +1,13 @@
 import bcrypt from 'bcryptjs';
 import { nanoid, customAlphabet } from 'nanoid';
+import { randomInt } from 'crypto';
 
 const txnRand = customAlphabet('0123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 5);
 
 export function generatePin(length = 6): string {
+  if (!Number.isInteger(length) || length < 4 || length > 8) length = 6;
   let pin = '';
-  for (let i = 0; i < length; i++) pin += Math.floor(Math.random() * 10);
+  for (let i = 0; i < length; i++) pin += randomInt(10);
   return pin;
 }
 

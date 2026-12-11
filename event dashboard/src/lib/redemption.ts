@@ -68,6 +68,10 @@ export async function redeemWallet(input: RedeemInput): Promise<RedeemResult> {
   }
 
   const pinOk = await verifyPin(input.pin, wallet.pin_hash);
+  // A legacy voucher resend may replace the PIN while bcrypt is running.
+  // Never accept the previous PIN or charge its failures to the replacement.
+  const currentPin = db.prepare('SELECT pin_hash FROM wallets WHERE txn_id = ?').get(input.txnId) as { pin_hash: string } | undefined;
+  if (currentPin?.pin_hash !== wallet.pin_hash) return { ok: false, message: 'The PIN changed. Use the latest PIN sent to the guest on WhatsApp.' };
   if (!pinOk) {
     const fails = (wallet.pin_fail_count || 0) + 1;
     const lockUntil = fails >= PIN_MAX_ATTEMPTS ? now + PIN_LOCKOUT_MS : null;
@@ -96,8 +100,10 @@ export async function redeemWallet(input: RedeemInput): Promise<RedeemResult> {
   let insufficientBalance: number | null = null;
 
   const tx = db.transaction(() => {
-    const fresh = db.prepare('SELECT balance, status, expires_at FROM wallets WHERE txn_id = ?')
-      .get(input.txnId) as { balance: number; status: string; expires_at: number | null };
+    const fresh = db.prepare('SELECT balance, status, expires_at, pin_hash, pin_locked_until FROM wallets WHERE txn_id = ?')
+      .get(input.txnId) as { balance: number; status: string; expires_at: number | null; pin_hash: string; pin_locked_until: number | null };
+
+    if (fresh.pin_hash !== wallet.pin_hash || (fresh.pin_locked_until && fresh.pin_locked_until > Date.now())) throw new Error('pin_changed');
 
     if (isExpired(fresh.expires_at)) {
       db.prepare("UPDATE wallets SET status = 'expired' WHERE txn_id = ?").run(input.txnId);
@@ -148,6 +154,7 @@ export async function redeemWallet(input: RedeemInput): Promise<RedeemResult> {
     if (msg === 'status_changed') {
       return { ok: false, message: 'Wallet status changed. Refresh and retry.' };
     }
+    if (msg === 'pin_changed') return { ok: false, message: 'The PIN changed or is locked. Use the guest’s latest WhatsApp PIN and retry when unlocked.' };
     return { ok: false, message: 'Transaction failed. Retry.' };
   }
 

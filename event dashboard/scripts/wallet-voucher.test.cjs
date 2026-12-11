@@ -19,10 +19,14 @@ function fixture(overrides = {}) {
   const wallet = { txn_id: 'TEST-COVER-001', name: 'Voucher Test Guest', phone: '+12025550100', cover_issued: 5000.5, entry_fee: 500, balance: 5000.5, status: 'active', expires_at: Date.now() + 86400000, event_id: 'test-event', pin_hash: issuedPinHash, pin_locked_until: null };
   const state = { config, wallet, requests: [], pdfInputs: [], audits: [], logs: [], sends: [], role: 'host', response: { id: 'test-message', result: true }, status: 200, env: {}, networkError: false };
   const stubs = {
-    'lib/db.ts': { getConfig: (key, fallback = '') => config.get(key) ?? fallback, setConfig: (key, value) => config.set(key, value), getAllConfig: () => Object.fromEntries(config) },
+    'lib/db.ts': { getDb: () => null, getConfig: (key, fallback = '') => config.get(key) ?? fallback, setConfig: (key, value) => config.set(key, value), getAllConfig: () => Object.fromEntries(config) },
     'lib/wallet.ts': { lookupWallet: (id) => id === wallet.txn_id ? wallet : null,
       getWalletQrCode: (id) => { assert.equal(id, wallet.txn_id); return '12345'; },
       issueWallet: async () => ({ txnId: wallet.txn_id, qrCodeId: '12345', pin: issuedPin, guestId: 'test-guest', balance: wallet.balance, expiresAt: wallet.expires_at }) },
+    'lib/wallet-pin-delivery.ts': { walletPinForDelivery: async () => {
+      if (wallet.pin_locked_until && wallet.pin_locked_until > Date.now()) throw new Error('PIN verification is temporarily locked.');
+      return { pin: issuedPin, pinHash: wallet.pin_hash };
+    }, assertWalletPinCurrent: () => {} },
     'lib/events.ts': { getEvent: () => ({ name: 'Local Demo Event' }) },
     'lib/audit.ts': { logAudit: (entry) => state.audits.push(entry) },
     'lib/auth.ts': { getSession: async () => state.role ? { name: 'Test Staff', role: state.role } : null,
@@ -71,7 +75,7 @@ test('PDF uses document header, correct recipient, original cover only, and sign
   assert.equal(body.countryCode, '+1');
   assert.equal(body.phoneNumber, '2025550100');
   assert.equal(body.template.fileName, 'Cover Voucher Issue.pdf');
-  assert.deepEqual(Array.from(body.template.bodyValues.slice(0, 4)), ['Voucher Test Guest', 'AKAN Hyderabad', '5,000.50', '12345']);
+  assert.deepEqual(Array.from(body.template.bodyValues.slice(0, 4)), ['Voucher Test Guest', 'AKAN Hyderabad', '5,000.50', '12345 (PIN: 012345)']);
   const signing = f.load('lib/signed-url.ts');
   assert.equal(signing.verifyWalletViewToken(body.template.bodyValues[4].split('/').pop()).txnId, f.wallet.txn_id);
   assert.equal(signing.verifyWalletVoucherToken(body.template.headerValues[0].split('/').pop()).txnId, f.wallet.txn_id);
@@ -92,7 +96,7 @@ test('PDF route renders the signed attachment and disallows public caching', asy
   assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
   assert.equal(f.pdfInputs[0].qrCodeId, '12345');
   assert.equal(f.pdfInputs[0].txnId, f.wallet.txn_id, 'scanned QR keeps the canonical wallet ID');
-  assert.equal(f.pdfInputs[0].qrCodeId, f.requests[0].body.template.bodyValues[3]);
+  assert.equal(f.pdfInputs[0].qrCodeId, f.requests[0].body.template.bodyValues[3].split(' ')[0]);
   assert.equal(f.logs.length, 0, 'PDF must not overflow');
   if (process.env.VOUCHER_SAMPLE_PATH) fs.writeFileSync(process.env.VOUCHER_SAMPLE_PATH, bytes);
 });
@@ -113,7 +117,7 @@ test('approved cover_issued uses four variables and the PDF QR ID with an IST ex
   const template = f.requests[0].body.template;
   assert.equal(template.name, 'cover_issued');
   assert.equal(template.languageCode, 'en');
-  assert.deepEqual(Array.from(template.bodyValues), ['Voucher Test Guest', '5,000.50', '12345', '04 Nov 2099, 02:00 am IST']);
+  assert.deepEqual(Array.from(template.bodyValues), ['Voucher Test Guest', '5,000.50', '12345 (PIN: 012345)', '04 Nov 2099, 02:00 am IST']);
   assert.equal(template.fileName, 'Cover Voucher Issue.pdf');
   assert.equal(f.audits[0].details.view_url_minted, false);
   for (const expiry of [null, NaN]) {
@@ -145,26 +149,20 @@ test('document messages include a verified PIN with leading zero, without exposi
   }
 });
 
-test('wrong, malformed and locked PINs cannot be sent; checking never changes a wallet balance or PIN', async () => {
+test('manual resend ignores client PIN values and sends only the server-held PIN', async () => {
   const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued' });
-  const before = JSON.stringify(f.wallet);
-  for (const pin of ['999999', '', 12345, '012345\nPIN: 999999', '1'.repeat(1000)]) {
-    assert.equal((await f.send({ pin })).ok, false);
+  const request = pin => ({ json: async () => ({ format: 'pdf', pin }), headers: new Headers({ host: 'venue.example' }), nextUrl: new URL('https://venue.example/api/whatsapp/wallet-pass/test') });
+  const route = f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts');
+  for (const pin of ['999999', 'not-a-pin', 123, null]) {
+    const response = await route.POST(request(pin), { params: Promise.resolve({ txnId: f.wallet.txn_id }) });
+    assert.equal(response.status, 200);
+    assert.equal(f.requests.at(-1).body.template.bodyValues[2], '12345 (PIN: 012345)');
+    assert.ok(!JSON.stringify(await response.json()).includes(issuedPin));
   }
-  assert.equal(f.requests.length, 0);
-  assert.equal(JSON.stringify(f.wallet), before);
   f.wallet.pin_locked_until = Date.now() + 60000;
-  assert.equal((await f.send({ pin: issuedPin })).ok, false);
-  assert.equal(f.requests.length, 0);
-});
-
-test('PIN checking is bounded per wallet across callers, including retries', async () => {
-  const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued' });
-  for (let i = 0; i < 5; i++) assert.equal((await f.send({ pin: '999999', actor: `staff-${i}` })).ok, false);
-  const result = await f.send({ pin: issuedPin });
-  assert.equal(result.ok, false);
-  assert.match(result.error, /temporarily locked/);
-  assert.equal(f.requests.length, 0);
+  const response = await route.POST(request('012345'), { params: Promise.resolve({ txnId: f.wallet.txn_id }) });
+  assert.equal(response.status, 400);
+  assert.equal(f.requests.length, 4);
 });
 
 test('PIN-bearing provider errors cannot leak the submitted message into logs, audit or the staff response', async () => {
@@ -181,16 +179,17 @@ test('PIN-bearing provider errors cannot leak the submitted message into logs, a
   assert.equal(f.requests[1].body.template.bodyValues[2], '12345 (PIN: 012345)');
 });
 
-test('Issue Cover automatic delivery and authenticated resend both pass the issued PIN to the real sender', async () => {
+test('Issue Cover and resend deliver the server PIN without exposing it in API responses', async () => {
   const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued', AUTO_SEND_WHATSAPP_PASS: '1', WALLET_PASS_FORMAT: 'pdf' });
   const request = body => ({ json: async () => body, headers: new Headers({ host: 'venue.example' }), nextUrl: new URL('https://venue.example/api/wallets') });
   const issued = await f.load('app/api/wallets/route.ts').POST(request({ name: 'Synthetic Guest', phone: '+12025550100', entryFee: 0, coverIssued: 5000.5, paymentMethod: 'cash' }));
   assert.equal(issued.status, 200);
   const result = await issued.json();
-  assert.equal(result.pin, issuedPin);
+  assert.equal(result.pin, undefined);
+  assert.ok(!JSON.stringify(result).includes(issuedPin));
   await Promise.all(f.sends);
   assert.equal(f.requests[0].body.template.bodyValues[2], '12345 (PIN: 012345)');
-  const response = await f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts').POST(request({ format: 'pdf', pin: result.pin }), { params: Promise.resolve({ txnId: result.txnId }) });
+  const response = await f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts').POST(request({ format: 'pdf' }), { params: Promise.resolve({ txnId: result.txnId }) });
   assert.equal(response.status, 200);
   assert.equal(f.requests[1].body.template.bodyValues[2], '12345 (PIN: 012345)');
   assert.ok(!JSON.stringify(await response.json()).includes(issuedPin));

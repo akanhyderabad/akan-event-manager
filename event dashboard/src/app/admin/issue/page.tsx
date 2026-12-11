@@ -15,7 +15,6 @@ type PaymentMethod = CollectionMethod;
 interface IssueResult {
   txnId: string;
   qrCodeId: string;
-  pin: string;
   balance: number;
   captainUrl: string;
   qrDataUrl: string;
@@ -441,12 +440,7 @@ function IssueClient() {
                 <div className="text-3xl font-bold text-emerald-700">₹{result.balance}</div>
                 <div className="text-xs text-slate-500 mt-1">Cover only — entry fee is not redeemable</div>
               </div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <div className="kpi-label text-amber-700">PIN (share with guest)</div>
-                <div className="font-mono text-4xl font-bold text-amber-700 tracking-[0.4em] mt-1">
-                  {result.pin}
-                </div>
-              </div>
+              <p className="text-sm text-slate-600">The guest’s PIN is included in their WhatsApp voucher message and is hidden from staff.</p>
             </div>
           </div>
 
@@ -542,7 +536,7 @@ function WhatsAppVoucher({ result }: { result: IssueResult }) {
       const response = await fetch(`/api/whatsapp/wallet-pass/${encodeURIComponent(result.txnId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: 'pdf', pin: result.pin }),
+        body: JSON.stringify({ format: 'pdf' }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.message || 'Could not send the voucher.');

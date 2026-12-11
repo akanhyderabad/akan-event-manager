@@ -29,6 +29,7 @@ function fixture(t, filename = ':memory:') {
     const filename = path.resolve(root, relative);
     const key = path.relative(root, filename);
     if (key === 'lib/db.ts') return { getDb: () => db, getConfig: (k, fallback = '') => k === 'EVENT_DATE' ? '2099-11-01' : fallback };
+    if (key === 'lib/wallet-pin-delivery.ts') return { protectWalletPin: () => 'test-envelope', saveWalletDeliveryPin: () => {} };
     if (key === 'lib/auth.ts') return {
       requireRole: async (roles) => roles.includes(state.role) ? { name: 'Test Staff', role: state.role }
         : { forbidden: true, status: state.role ? 403 : 401, message: 'Not authorized' },

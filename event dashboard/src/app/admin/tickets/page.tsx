@@ -285,25 +285,25 @@ export default function OfflineTicketingPage() {
       //
       // Branch matrix:
       //   - cover + WhatsApp queued      → "Cover ₹X sent on WhatsApp"
-      //   - cover + WhatsApp off         → "Cover ₹X · PIN NNNN"
+      //   - cover + WhatsApp off         → "Cover ₹X ready — send the voucher from History"
       //   - entry_only + WhatsApp queued → "Entry pass sent on WhatsApp"
-      //   - entry_only + WhatsApp off    → "Entry pass · PIN NNNN"
+      //   - entry_only + WhatsApp off    → "Entry pass ready — send the voucher from History"
       //   - wallet missing               → "wallet pending — issue manually"
       const w = data.wallet as {
-        pin?: string;
+        txnId?: string;
         balance?: number;
         whatsappQueued?: boolean;
         kind?: 'cover' | 'entry_only';
       } | null;
       let flash = `✓ Ticket "${data.ticket.ticket_name}" issued to ${data.ticket.customer_name}`;
-      if (w?.pin) {
+      if (w?.txnId) {
         const isCover = w.kind === 'cover';
         const label = isCover
           ? `Cover ₹${(w.balance ?? 0).toLocaleString('en-IN')}`
           : 'Entry pass';
         flash += w.whatsappQueued
-          ? ` · ${label} sent on WhatsApp`
-          : ` · ${label} · PIN ${w.pin.slice(-4)}`;
+          ? ` · ${label} queued for WhatsApp`
+          : ` · ${label} ready — send the voucher from History`;
       } else {
         flash += ` (wallet not auto-issued — visit Issue Cover)`;
       }

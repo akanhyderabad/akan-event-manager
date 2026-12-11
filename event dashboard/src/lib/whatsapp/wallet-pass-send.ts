@@ -27,30 +27,13 @@
  * errors; the wallet issue flow must NOT block on WhatsApp.
  */
 
-import { getConfig } from '@/lib/db';
+import { getConfig, getDb } from '@/lib/db';
 import { lookupWallet, getWalletQrCode } from '@/lib/wallet';
 import { getEvent } from '@/lib/events';
 import { signWalletPassToken, signWalletViewToken, signWalletVoucherToken } from '@/lib/signed-url';
 import { sendInteraktTemplate, splitPhone, isInteraktConfigured } from '@/lib/providers/whatsapp/interakt';
 import { logAudit } from '@/lib/audit';
-import { verifyPin } from '@/lib/crypto';
-
-// Bound PIN checks across automatic/manual senders without changing redemption
-// lockouts. Entries contain no PINs and expire after five minutes.
-const pinChecks = new Map<string, { count: number; until: number }>();
-function allowPinCheck(txnId: string): boolean {
-  const now = Date.now();
-  for (const [id, item] of pinChecks) if (item.until <= now) pinChecks.delete(id);
-  const item = pinChecks.get(txnId);
-  if (item) {
-    if (item.count >= 5) return false;
-    item.count++;
-  } else {
-    if (pinChecks.size >= 10000) return false;
-    pinChecks.set(txnId, { count: 1, until: now + 5 * 60000 });
-  }
-  return true;
-}
+import { walletPinForDelivery, assertWalletPinCurrent } from '@/lib/wallet-pin-delivery';
 
 export interface SendPassResult {
   ok: boolean;
@@ -70,9 +53,6 @@ export interface SendPassInput {
   origin: string;
   /** Legacy caller field; displayed references are always resolved from storage. */
   qrCodeId?: string;
-  /** Transient issued PIN. Verified against this wallet before adding to the
-   * document message; never persisted, logged or placed in a media/view token. */
-  pin?: string;
   /** Who triggered this (for audit). Default: 'system'. */
   actor?: string;
   /** Force-send even if AUTO_SEND_WHATSAPP_PASS is off. Used by the manual
@@ -131,20 +111,6 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
     return { ok: false, error: 'This wallet has no valid expiry date for the cover_issued template.' };
   }
 
-  let verifiedPin: string | undefined;
-  if (format === 'pdf' && input.pin !== undefined) {
-    if (typeof input.pin !== 'string' || !/^\d{4,12}$/.test(input.pin)) {
-      return { ok: false, error: 'A valid issued PIN is required. Use the PIN shown when this wallet was issued.' };
-    }
-    if ((wallet.pin_locked_until && wallet.pin_locked_until > Date.now()) || !allowPinCheck(wallet.txn_id)) {
-      return { ok: false, error: 'PIN verification is temporarily locked. Please try again in five minutes.' };
-    }
-    if (!await verifyPin(input.pin, wallet.pin_hash)) {
-      return { ok: false, error: 'The supplied PIN does not match this wallet. No WhatsApp message was sent.' };
-    }
-    verifiedPin = input.pin;
-  }
-
   // Resolve event name for the body
   let eventName = 'tonight';
   const walletEventId = (wallet as unknown as { event_id?: string | null }).event_id;
@@ -176,7 +142,6 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
   const qrCodeId = getWalletQrCode(wallet.txn_id);
   // Keep the existing approved template's variable count and canonical short ID.
   // The PIN is clearly labelled in the message, never encoded into the QR/PDF URL.
-  const messageReference = verifiedPin ? `${qrCodeId} (PIN: ${verifiedPin})` : qrCodeId;
   const token = format === 'pdf'
     ? signWalletVoucherToken({ txnId: input.txnId })
     : signWalletPassToken({ txnId: input.txnId, qrCodeId });
@@ -200,6 +165,11 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
   const { countryCode, phoneNumber } = splitPhone(wallet.phone);
   const templateName = format === 'pdf' ? pdfTemplate : getConfig('WALLET_PASS_TEMPLATE', 'akan_cover_pass').trim() || 'akan_cover_pass';
   const languageCode = getConfig(format === 'pdf' ? 'WALLET_VOUCHER_TEMPLATE_LANG' : 'WALLET_PASS_TEMPLATE_LANG', 'en').trim() || 'en';
+
+  // PINs are retrieved only on the server, after all delivery setup checks.
+  const delivery = format === 'pdf' ? await walletPinForDelivery(getDb(), wallet.txn_id, actor) : null;
+  const messageReference = delivery ? `${qrCodeId} (PIN: ${delivery.pin})` : qrCodeId;
+  if (delivery) assertWalletPinCurrent(getDb(), wallet.txn_id, delivery.pinHash);
 
   // Same permanent reference as the PDF caption; QR payloads retain the canonical ID.
   const bodyValues = isCoverIssuedTemplate
@@ -231,7 +201,7 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
 
   // Some provider errors echo the submitted body. Do not return or audit that
   // body when it contains a PIN, including after an uncertain network result.
-  const safeError = verifiedPin && !result.ok
+  const safeError = format === 'pdf' && !result.ok
     ? 'WhatsApp delivery could not be confirmed. Check Interakt before retrying.'
     : result.error;
 
