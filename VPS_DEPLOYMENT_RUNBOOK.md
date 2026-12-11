@@ -914,3 +914,28 @@ Authenticated browser verification at **19:40 IST** confirmed the active wallet
 QR, balance, PDF resend button and guest-only PIN explanation, with no PIN input
 or value displayed. No customer message, wallet, payment or PIN replacement was
 performed for QA; real handset delivery remains untested for this release.
+
+### Issue Cover default event — 11 December 2026
+
+Deployed dashboard source `26a459622f60e396f558f4d29597d30bd0682edb` at
+**19:46:43 IST on 11 December 2026**. Issue Cover now defaults to today's live
+event in Asia/Kolkata, then the closest upcoming live date, falling back to the
+most recent past live date. Valid explicit event links and existing selections
+take precedence. If there are no live events, the same date rule applies to all
+events. Staff may still change the selection; list order and pricing are unchanged.
+
+Dashboard current: `/home/events.akanhyd.com/app/releases/default-event-20261211-26a4596`.
+Rollback code target: `private-pin-20261211-771a24f`. Public remains
+`nye-20261210-analytics-6594d9c`. Consistent SQLite backups, the private PIN-key
+backup, isolated build data, logs and `release.json` are under
+`/root/akan-nye-backups/20261211-default-event-26a4596`.
+
+All seven date-selection checks and dashboard production builds passed locally
+and on Linux/Node 20. Activation verified both services, public homepage,
+protected wallet APIs, the exact new Issue Cover asset, database integrity,
+unchanged PINs/key and the existing WhatsApp worker. Both loopback and public
+event-list endpoints returned 33 events. After a delayed browser event-list load,
+authenticated browser verification at **19:57 IST** confirmed 11 December was
+selected by default, and manual switching to NYE and back worked. No live wallet,
+payment or guest message was created. No schema/config change is required;
+rollback changes the dashboard code pointer only and retains shared live data.
