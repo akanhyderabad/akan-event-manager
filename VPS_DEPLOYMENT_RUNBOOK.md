@@ -878,3 +878,39 @@ confirmed its QR, current balance, expiry, optional original PIN field and resen
 button. No live message, wallet issuance, payment, refund or check-in was performed
 for QA. Historical PINs remain unrecoverable and are never reset or persisted by
 this feature. Roll back only the dashboard code pointer; retain shared live data.
+
+### Guest-only PIN delivery on voucher resend — 11 December 2026
+
+Deployed focused dashboard source `771a24f6c8acf60d501da6f5a0864146e278059b`
+at **19:38:54 IST on 11 December 2026**. PDF voucher resends now include the PIN
+automatically in the guest's WhatsApp message. History, Issue Cover and offline
+ticket screens/API responses do not reveal the PIN to staff. The owner explicitly
+authorized a new PIN for legacy wallets on their first resend; subsequent retries
+reuse that replacement. This supersedes the optional original-PIN input described
+in the preceding release. See [PIN lifecycle and delivery](HISTORY_VOUCHER_DETAILS.md).
+
+Dashboard current: `/home/events.akanhyd.com/app/releases/private-pin-20261211-771a24f`.
+Rollback code target: `history-voucher-20261211-d2cb404` under the same directory.
+Public remains `nye-20261210-analytics-6594d9c`. Consistent pre-stage and
+pre-activation SQLite backups, isolated build data, logs and `release.json` are
+under `/root/akan-nye-backups/20261211-private-pin-771a24f`.
+
+The additive `wallet_delivery_pins` table stores authenticated encrypted PIN
+copies. Its separate 32-byte key is persisted at
+`/home/events.akanhyd.com/shared/data/wallet-pin.key`, owned by the dashboard user
+with mode 0600, and privately backed up in the release backup directory. Preserve
+the table and original key across all deployments and backups. Never replace a
+missing key if encrypted records exist. Rollback changes only the code pointer;
+do not restore old PIN hashes or live database snapshots. Older code may reveal
+newly issued PINs and lacks automatic saved-PIN resends, so prefer a forward fix.
+
+All changed existing application files and the dependency lock matched the expected
+prior Git versions. All 86 targeted checks and the dashboard production build
+passed locally and on Linux/Node 20 using disposable data and mocked Interakt.
+Activation verified both services, the public homepage, protected wallet APIs,
+the exact new History asset over HTTPS, database integrity, the persistent key
+backup, unchanged existing wallet PIN hashes and the enabled WhatsApp worker.
+Authenticated browser verification at **19:40 IST** confirmed the active wallet
+QR, balance, PDF resend button and guest-only PIN explanation, with no PIN input
+or value displayed. No customer message, wallet, payment or PIN replacement was
+performed for QA; real handset delivery remains untested for this release.
