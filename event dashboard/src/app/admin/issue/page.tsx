@@ -8,7 +8,6 @@ import { PhoneInput } from '@/components/PhoneInput';
 import { ReservationSearch, type ReservationSearchHit } from '@/components/ReservationSearch';
 import type { Event } from '@/lib/events';
 import { hasAtMostTwoDecimals, MAX_WALLET_AMOUNT_INR } from '@/lib/money';
-import { EventCollections } from '@/components/EventCollections';
 import { COLLECTION_METHODS, type CollectionMethod } from '@/lib/collection-types';
 
 type PaymentMethod = CollectionMethod;
@@ -293,9 +292,6 @@ function IssueClient() {
           </select>
         )}
       </div>
-      <EventCollections key={eventId} eventId={eventId} refreshKey={result?.txnId || ''}
-        onRefundRecorded={(refund) => setResult((current) => current?.txnId === refund.txnId
-          ? { ...current, balance: refund.balanceAfter } : current)} />
 
       {reservationId && (
         <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 px-3 py-2 text-sm">

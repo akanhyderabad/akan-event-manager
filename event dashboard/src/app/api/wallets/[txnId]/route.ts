@@ -48,7 +48,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ txnId: s
     return NextResponse.json({ ok: false, message: 'Only an admin can void wallets.' }, { status: 403 });
   }
   if (body?.refundAmount != null) {
-    return NextResponse.json({ ok: false, message: 'Use Issue Cover → Refunds to record money returned to the guest.' }, { status: 400 });
+    return NextResponse.json({ ok: false, message: 'Use Cover collections → Refunds to record money returned to the guest.' }, { status: 400 });
   }
 
   const wallet = lookupWallet(txnId);

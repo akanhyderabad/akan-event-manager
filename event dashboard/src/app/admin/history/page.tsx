@@ -140,7 +140,7 @@ export default function HistoryPage() {
   const criticalCount = (totals?.voided_count ?? 0) + (totals?.reversed_count ?? 0);
 
   async function voidWallet(txnId: string) {
-    if (!confirm('Void this cover? This removes the remaining cover balance without returning money. Use Issue Cover → Refunds to record a refund.')) return;
+    if (!confirm('Void this cover? This removes the remaining cover balance without returning money. Use Cover collections → Refunds to record a refund.')) return;
     setBusyId(txnId);
     try {
       const res = await fetch(`/api/wallets/${encodeURIComponent(txnId)}`, {

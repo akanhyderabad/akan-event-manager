@@ -32,6 +32,7 @@ const ICON_BY_ID: Record<string, React.ReactNode> = {
   'tickets-status': <IconList />,
   'cashier': <IconCash />,
   'issue': <IconPlus />,
+  'cover-collections': <IconCash />,
   'scan': <IconScanQR />,
   'redeem': <IconScan />,
   'history': <IconClock />,

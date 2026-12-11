@@ -89,12 +89,17 @@ git diff --check
 
 Dashboard pricing tests use `node:test` and require a TypeScript runner such as `tsx`, as described in `src/lib/pricing.test.ts`. Do not treat the dashboard's `next lint` script as verified lint coverage: confirm a supported lint configuration before relying on it. Public builds fetch Google fonts via `next/font`; restricted network access can prevent a build. Report failures and distinguish environment limitations from code failures.
 
-### Issue Cover collection summary
+### Cover collections page
 
-`/admin/issue` displays collections for the selected event using authenticated
+`/admin/cover-collections` displays collections for the selected event using authenticated
 `GET /api/wallets/collections?eventId=...` (host/manager/entry). It returns only
 aggregate counts and amounts, with private/no-store caching. The summary refreshes
-when the event changes, after wallet issue, on window focus, or via Refresh.
+when the event changes, after a refund is recorded, on window focus, or via Refresh.
+Issue Cover now contains only wallet issuance. The Operations menu includes
+**Cover collections** for host/manager/entry by default. Custom staff access lists
+can grant the separate `cover-collections` page in Staff → Edit access; this grants
+collection/refund reads only, never wallet issuance or refund writes. The selected
+event can be bookmarked with `?eventId=...`. No database migration is needed.
 
 Gross amounts are wallet-issue receipts (entry plus cover), before refunds.
 The summary also shows recorded refunds and net collections overall and per
@@ -117,7 +122,7 @@ Refunds use the additive ledger described below. Tests:
 
 ### Staff-paid cover refunds
 
-In **Issue Cover → Refunds**, select an event, find a paid wallet and record money
+In **Cover collections → Refunds**, select an event, find a paid wallet and record money
 already returned to the guest. `GET /api/wallets/refunds` supports event-scoped
 name/phone/cover-ID search, 20 recent matching wallets, and refund-history pages
 of 50 (`offset`). Host/manager/entry may read it; only the actual host role may
@@ -143,7 +148,7 @@ rejects the obsolete `refundAmount` parameter; use the refund workflow instead.
 
 Refunds appear as negative movements in Transaction History with their own
 filter and refunded total, as well as the event's detailed refund history.
-General analytics receipts remain gross; use Issue Cover for event net amounts.
+General analytics receipts remain gross; use Cover collections for event net amounts.
 Tests: `node --test scripts/wallet-refunds.test.cjs scripts/wallet-collections.test.cjs`.
 They exercise real disposable SQLite transactions, partial/full refunds, retries,
 audit rollback, permissions, top-up limits and redemption racing a refund.

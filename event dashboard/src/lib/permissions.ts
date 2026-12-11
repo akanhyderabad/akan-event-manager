@@ -74,6 +74,7 @@ export const ADMIN_PAGES: AdminPage[] = [
   { id: 'tickets-status',     label: 'Offline Tickets Status', href: '/admin/tickets-status',    section: 'Operations',    roles: ROLES_MGMT },
   { id: 'cashier',            label: 'Cashier',                href: '/admin/cashier',           section: 'Operations',    roles: ROLES_CASHIER },
   { id: 'issue',              label: 'Issue Cover',            href: '/admin/issue',             section: 'Operations',    roles: ['host', 'manager', 'entry'] },
+  { id: 'cover-collections',  label: 'Cover collections',      href: '/admin/cover-collections', section: 'Operations',    roles: ['host', 'manager', 'entry'] },
   { id: 'scan',               label: 'Scan',                   href: '/admin/scan',              section: 'Operations',    roles: ['host', 'manager', 'captain', 'entry', 'cashier'] },
   { id: 'redeem',             label: 'Redeem Cover',           href: '/admin/redeem',            section: 'Operations',    roles: ['host', 'manager', 'captain'] },
   { id: 'history',            label: 'History',                href: '/admin/history',           section: 'Operations',    roles: ROLES_CASHIER },
@@ -201,6 +202,9 @@ const API_SEGMENT_TO_PAGES: Record<string, string[]> = {
 };
 
 export function apiPageIds(pathname: string): string[] {
+  // Read-only collection/refund access must not grant other wallet operations.
+  // The refunds POST handler separately requires the actual host role.
+  if (/^\/api\/wallets\/(collections|refunds)\/?(?:\?|$)/.test(pathname)) return ['cover-collections'];
   const m = pathname.match(/^\/api\/([^/?]+)/);
   if (!m) return [];
   return API_SEGMENT_TO_PAGES[m[1]] ?? [];
