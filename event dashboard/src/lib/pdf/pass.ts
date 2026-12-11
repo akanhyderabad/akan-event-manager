@@ -351,7 +351,7 @@ async function embedDataUrl(pdf: PDFDocument, dataOrUrl: string): Promise<PDFIma
     mime = m[1];
     bytes = Uint8Array.from(Buffer.from(m[2], 'base64'));
   } else {
-    const res = await fetch(dataOrUrl);
+    const res = await fetch(dataOrUrl, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error(`logo fetch ${res.status}`);
     mime = res.headers.get('content-type') || 'image/png';
     bytes = new Uint8Array(await res.arrayBuffer());

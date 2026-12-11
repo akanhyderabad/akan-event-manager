@@ -30,15 +30,18 @@
 import { getConfig, getDb } from '@/lib/db';
 import { lookupWallet, getWalletQrCode } from '@/lib/wallet';
 import { getEvent } from '@/lib/events';
-import { signWalletPassToken, signWalletViewToken, signWalletVoucherToken } from '@/lib/signed-url';
+import { signWalletPassToken, signWalletViewToken, signWalletVoucherToken, verifyWalletVoucherToken } from '@/lib/signed-url';
 import { sendInteraktTemplate, splitPhone, isInteraktConfigured } from '@/lib/providers/whatsapp/interakt';
 import { logAudit } from '@/lib/audit';
 import { walletPinForDelivery, assertWalletPinCurrent } from '@/lib/wallet-pin-delivery';
+import { claimWalletSend, finishWalletSend, storeVoucherMedia } from './wallet-delivery-state';
+import { walletVoucherPdf } from './wallet-voucher-pdf';
 
 export interface SendPassResult {
   ok: boolean;
   messageId?: string;
   error?: string;
+  retryAt?: number;
   /** The public URL that was sent to Interakt — useful for debug + audit. */
   passUrl?: string;
   /** Set when WhatsApp send was deliberately skipped (toggle off, etc.). */
@@ -139,95 +142,115 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
     return { ok: false, error: 'This template includes a wallet link and needs a public HTTPS website. For local PDF testing, use the approved cover_issued template.' };
   }
 
-  const qrCodeId = getWalletQrCode(wallet.txn_id);
-  // Keep the existing approved template's variable count and canonical short ID.
-  // The PIN is clearly labelled in the message, never encoded into the QR/PDF URL.
-  const token = format === 'pdf'
-    ? signWalletVoucherToken({ txnId: input.txnId })
-    : signWalletPassToken({ txnId: input.txnId, qrCodeId });
-  const passUrl = `${mediaOrigin}/api/public/${format === 'pdf' ? 'wallet-voucher' : 'wallet-pass'}/${token}`;
+  const claim = claimWalletSend(getDb(), wallet.txn_id);
+  if (!claim.claimed) return { ok: false, retryAt: claim.status.retryAt,
+    error: claim.status.state === 'sending' ? 'A voucher send is already in progress. Please wait and refresh the send status.'
+      : 'A voucher was recently submitted. Please wait at least a minute and check Interakt before sending another copy.' };
+  let submitted = false;
+  try {
+    const qrCodeId = getWalletQrCode(wallet.txn_id);
+    // Keep the existing approved template's variable count and canonical short ID.
+    // The PIN is clearly labelled in the message, never encoded into the QR/PDF URL.
+    const token = format === 'pdf'
+      ? signWalletVoucherToken({ txnId: input.txnId })
+      : signWalletPassToken({ txnId: input.txnId, qrCodeId });
+    const passUrl = `${mediaOrigin}/api/public/${format === 'pdf' ? 'wallet-voucher' : 'wallet-pass'}/${token}${format === 'pdf' ? '.pdf' : ''}`;
+    if (format === 'pdf') {
+      // Prepare the attachment before sending: Meta's later GET/HEAD requests
+      // never need to generate a PDF or download the venue logo.
+      const pdf = await walletVoucherPdf(wallet);
+      storeVoucherMedia(getDb(), token, wallet.txn_id, verifyWalletVoucherToken(token)!.exp, pdf);
+    }
 
-  // Optionally mint a wallet-view URL for the 3rd body variable. Feature
-  // flag because not every venue's already-approved WhatsApp template has
-  // a 3-variable body — flipping the config to '0' restores back-compat.
-  let walletUrl: string | undefined;
-  let viewTokenTtlDays: number | undefined;
-  if (includeLink) {
-    const ttlDaysRaw = parseInt(getConfig('WALLET_VIEW_TOKEN_TTL_DAYS', '90').trim(), 10);
-    viewTokenTtlDays = Number.isFinite(ttlDaysRaw) && ttlDaysRaw > 0 ? ttlDaysRaw : 90;
-    const viewToken = signWalletViewToken({
-      txnId: input.txnId,
-      ttlSeconds: viewTokenTtlDays * 24 * 60 * 60,
+    // Optionally mint a wallet-view URL for the 3rd body variable. Feature
+    // flag because not every venue's already-approved WhatsApp template has
+    // a 3-variable body — flipping the config to '0' restores back-compat.
+    let walletUrl: string | undefined;
+    let viewTokenTtlDays: number | undefined;
+    if (includeLink) {
+      const ttlDaysRaw = parseInt(getConfig('WALLET_VIEW_TOKEN_TTL_DAYS', '90').trim(), 10);
+      viewTokenTtlDays = Number.isFinite(ttlDaysRaw) && ttlDaysRaw > 0 ? ttlDaysRaw : 90;
+      const viewToken = signWalletViewToken({
+        txnId: input.txnId,
+        ttlSeconds: viewTokenTtlDays * 24 * 60 * 60,
+      });
+      walletUrl = `${walletOrigin}/w/${viewToken}`;
+    }
+
+    const { countryCode, phoneNumber } = splitPhone(wallet.phone);
+    const templateName = format === 'pdf' ? pdfTemplate : getConfig('WALLET_PASS_TEMPLATE', 'akan_cover_pass').trim() || 'akan_cover_pass';
+    const languageCode = getConfig(format === 'pdf' ? 'WALLET_VOUCHER_TEMPLATE_LANG' : 'WALLET_PASS_TEMPLATE_LANG', 'en').trim() || 'en';
+
+    // PINs are retrieved only on the server, after all delivery setup checks.
+    const delivery = format === 'pdf' ? await walletPinForDelivery(getDb(), wallet.txn_id, actor) : null;
+    const messageReference = delivery ? `${qrCodeId} (PIN: ${delivery.pin})` : qrCodeId;
+    if (delivery) assertWalletPinCurrent(getDb(), wallet.txn_id, delivery.pinHash);
+
+    // Same permanent reference as the PDF caption; QR payloads retain the canonical ID.
+    const bodyValues = isCoverIssuedTemplate
+      ? [wallet.name || 'Guest',
+        wallet.cover_issued.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        messageReference,
+        `${new Date(wallet.expires_at!).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', hour12: true,
+        })} IST`]
+      : format === 'pdf'
+      ? [wallet.name || 'Guest', getConfig('VENUE_NAME', 'Akan Hyderabad'),
+        wallet.cover_issued.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        messageReference, walletUrl!]
+      : walletUrl
+      ? [wallet.name || 'Guest', eventName, walletUrl]
+      : [wallet.name || 'Guest', eventName];
+
+    submitted = true;
+    const result = await sendInteraktTemplate({
+      countryCode,
+      phoneNumber,
+      templateName,
+      languageCode,
+      headerValues: [passUrl],
+      ...(format === 'pdf' ? { fileName: 'Cover Voucher Issue.pdf' } : {}),
+      bodyValues,
+      callbackData: `wallet_pass:${input.txnId}`,
     });
-    walletUrl = `${walletOrigin}/w/${viewToken}`;
+
+    // Some provider errors echo the submitted body. Do not return or audit that
+    // body when it contains a PIN, including after an uncertain network result.
+    const safeError = format === 'pdf' && !result.ok
+      ? 'WhatsApp delivery could not be confirmed. Check Interakt before retrying.'
+      : result.error;
+
+    finishWalletSend(getDb(), wallet.txn_id, claim.attemptId, result.ok ? 'accepted'
+      : result.status && result.status >= 400 && result.status < 500 ? 'failed' : 'uncertain', result.messageId);
+
+    logAudit({
+      actor,
+      action: result.ok ? 'wallet_pass_whatsapp_sent' : 'wallet_pass_whatsapp_failed',
+      entityType: 'wallet',
+      entityId: input.txnId,
+      details: {
+        template: templateName,
+        format,
+        to: `${countryCode}${phoneNumber.slice(-4).padStart(phoneNumber.length, '*')}`,
+        message_id: result.messageId ?? null,
+        error: safeError ?? null,
+        status: result.status ?? null,
+        pass_url_host: new URL(passUrl).host,
+        wallet_url_host: walletUrl ? new URL(walletUrl).host : null,
+        view_url_minted: Boolean(walletUrl),
+        view_token_ttl_days: viewTokenTtlDays ?? null,
+      },
+    });
+
+    return {
+      ok: result.ok,
+      messageId: result.messageId,
+      error: safeError,
+      passUrl,
+    };
+  } catch (error) {
+    finishWalletSend(getDb(), wallet.txn_id, claim.attemptId, submitted ? 'uncertain' : 'failed');
+    throw error;
   }
-
-  const { countryCode, phoneNumber } = splitPhone(wallet.phone);
-  const templateName = format === 'pdf' ? pdfTemplate : getConfig('WALLET_PASS_TEMPLATE', 'akan_cover_pass').trim() || 'akan_cover_pass';
-  const languageCode = getConfig(format === 'pdf' ? 'WALLET_VOUCHER_TEMPLATE_LANG' : 'WALLET_PASS_TEMPLATE_LANG', 'en').trim() || 'en';
-
-  // PINs are retrieved only on the server, after all delivery setup checks.
-  const delivery = format === 'pdf' ? await walletPinForDelivery(getDb(), wallet.txn_id, actor) : null;
-  const messageReference = delivery ? `${qrCodeId} (PIN: ${delivery.pin})` : qrCodeId;
-  if (delivery) assertWalletPinCurrent(getDb(), wallet.txn_id, delivery.pinHash);
-
-  // Same permanent reference as the PDF caption; QR payloads retain the canonical ID.
-  const bodyValues = isCoverIssuedTemplate
-    ? [wallet.name || 'Guest',
-      wallet.cover_issued.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      messageReference,
-      `${new Date(wallet.expires_at!).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit', hour12: true,
-      })} IST`]
-    : format === 'pdf'
-    ? [wallet.name || 'Guest', getConfig('VENUE_NAME', 'Akan Hyderabad'),
-      wallet.cover_issued.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      messageReference, walletUrl!]
-    : walletUrl
-    ? [wallet.name || 'Guest', eventName, walletUrl]
-    : [wallet.name || 'Guest', eventName];
-
-  const result = await sendInteraktTemplate({
-    countryCode,
-    phoneNumber,
-    templateName,
-    languageCode,
-    headerValues: [passUrl],
-    ...(format === 'pdf' ? { fileName: 'Cover Voucher Issue.pdf' } : {}),
-    bodyValues,
-    callbackData: `wallet_pass:${input.txnId}`,
-  });
-
-  // Some provider errors echo the submitted body. Do not return or audit that
-  // body when it contains a PIN, including after an uncertain network result.
-  const safeError = format === 'pdf' && !result.ok
-    ? 'WhatsApp delivery could not be confirmed. Check Interakt before retrying.'
-    : result.error;
-
-  logAudit({
-    actor,
-    action: result.ok ? 'wallet_pass_whatsapp_sent' : 'wallet_pass_whatsapp_failed',
-    entityType: 'wallet',
-    entityId: input.txnId,
-    details: {
-      template: templateName,
-      format,
-      to: `${countryCode}${phoneNumber.slice(-4).padStart(phoneNumber.length, '*')}`,
-      message_id: result.messageId ?? null,
-      error: safeError ?? null,
-      status: result.status ?? null,
-      pass_url_host: new URL(passUrl).host,
-      wallet_url_host: walletUrl ? new URL(walletUrl).host : null,
-      view_url_minted: Boolean(walletUrl),
-      view_token_ttl_days: viewTokenTtlDays ?? null,
-    },
-  });
-
-  return {
-    ok: result.ok,
-    messageId: result.messageId,
-    error: safeError,
-    passUrl,
-  };
 }

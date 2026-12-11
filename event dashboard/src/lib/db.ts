@@ -7,6 +7,7 @@ import { defaultEventDate } from './expiry';
 import { initWalletRefundSchema } from './wallet-refund-schema';
 import { initWalletQrCodeSchema } from './wallet-qr-codes';
 import { initWalletPinDeliverySchema } from './wallet-pin-delivery';
+import { initWalletDeliverySchema } from './whatsapp/wallet-delivery-state';
 import { initTicketSalesSchema } from './ticket-sales-schema';
 
 const DB_DIR = path.join(process.cwd(), 'data');
@@ -437,6 +438,7 @@ function migrate(db: Database.Database) {
   initWalletRefundSchema(db);
   initWalletQrCodeSchema(db);
   initWalletPinDeliverySchema(db);
+  initWalletDeliverySchema(db);
   initTicketSalesSchema(db);
 
   // Events wizard columns — additive so legacy event rows keep working.

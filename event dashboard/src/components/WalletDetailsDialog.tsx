@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import CoverVoucherDelivery from './CoverVoucherDelivery';
 
 interface WalletDetails {
   txnId: string;
@@ -34,10 +35,7 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
   const [reload, setReload] = useState(0);
   const [qr, setQr] = useState('');
   const [qrError, setQrError] = useState(false);
-  const [action, setAction] = useState<'send' | 'pdf' | 'image' | null>(null);
-  const [sendStatus, setSendStatus] = useState<'idle' | 'accepted' | 'uncertain'>('idle');
-  const [retryConfirmed, setRetryConfirmed] = useState(false);
-  const [message, setMessage] = useState('');
+  const [action, setAction] = useState<'pdf' | 'image' | null>(null);
   const [actionError, setActionError] = useState('');
   const [now, setNow] = useState(Date.now);
 
@@ -92,39 +90,6 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
 
   const expired = Boolean(wallet?.expiresAt && wallet.expiresAt <= now);
   const activeWallet = wallet?.status === 'active' && !expired;
-  const sendAllowed = canSend && activeWallet && Boolean(wallet?.guestPhone);
-  const needsConfirmation = sendStatus !== 'idle';
-
-  async function sendVoucher() {
-    if (!wallet || !sendAllowed || actionInFlight.current || (needsConfirmation && !retryConfirmed)) return;
-    actionInFlight.current = true;
-    setAction('send');
-    setActionError('');
-    setMessage('');
-    setRetryConfirmed(false);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
-    try {
-      const response = await fetch(`/api/whatsapp/wallet-pass/${encodeURIComponent(wallet.txnId)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: 'pdf' }),
-        signal: controller.signal,
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.message || 'Could not confirm sending the voucher.');
-      setSendStatus('accepted');
-      setMessage('Accepted by WhatsApp provider. Delivery to the guest is not yet confirmed. Check Interakt for delivery status.');
-    } catch (error) {
-      setSendStatus('uncertain');
-      setActionError(controller.signal.aborted ? 'Sending timed out. Check Interakt before retrying; the voucher may have been accepted.'
-        : error instanceof Error ? error.message : 'Could not confirm sending. Check Interakt before retrying.');
-    } finally {
-      clearTimeout(timeout);
-      actionInFlight.current = false;
-      setAction(null);
-    }
-  }
-
   async function download(format: 'pdf' | 'image') {
     if (!wallet || !canSend || actionInFlight.current) return;
     actionInFlight.current = true;
@@ -193,24 +158,8 @@ export default function WalletDetailsDialog({ txnId, canSend, onClose, onShowTra
             </div>
             {!activeWallet && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This wallet is no longer active. WhatsApp resend is unavailable.</p>}
             {canSend ? (
-              <section aria-labelledby="history-voucher-send-heading" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <h3 id="history-voucher-send-heading" className="font-semibold">Send cover voucher</h3>
-                <p className="mt-1 text-sm text-slate-700">Send the PDF voucher again to <strong>{wallet.guestPhone || 'the saved guest number'}</strong>.</p>
-                <p className="mt-2 text-sm text-slate-600">The PIN is included automatically in the guest’s WhatsApp message and stays hidden from staff. Older wallets receive a new PIN on their first resend; the previous PIN will stop working.</p>
-                <p className="mt-3 text-xs text-slate-600">Check WhatsApp delivery in Interakt before sending another copy.</p>
-                {needsConfirmation && <label className="mt-3 flex items-start gap-2 text-sm">
-                  <input type="checkbox" className="mt-1" checked={retryConfirmed} disabled={action !== null}
-                    onChange={(event) => setRetryConfirmed(event.target.checked)} />
-                  I checked Interakt and want to send another copy.
-                </label>}
-                <button type="button" className="btn btn-primary mt-3 w-full" onClick={sendVoucher}
-                  disabled={!sendAllowed || action !== null || (needsConfirmation && !retryConfirmed)}>
-                  {action === 'send' ? 'Sending voucher…' : sendStatus === 'accepted' && !retryConfirmed ? 'Accepted for delivery' : 'Send PDF voucher again'}
-                </button>
-                {!wallet.guestPhone && <p className="mt-2 text-sm text-rose-700">No customer WhatsApp number is saved for this wallet.</p>}
-              </section>
+              <CoverVoucherDelivery key={wallet.txnId} txnId={wallet.txnId} phone={wallet.guestPhone} disabled={!activeWallet || action !== null} />
             ) : <p className="mt-4 text-sm text-slate-600">A host, manager or entry staff member can download or resend this voucher.</p>}
-            {message && <p role="status" className="mt-3 text-sm text-emerald-800">{message}</p>}
             {actionError && <p role="alert" className="mt-3 text-sm text-rose-700">{actionError}</p>}
             {canSend && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <button type="button" className="btn btn-secondary flex-1" disabled={action !== null} onClick={() => download('pdf')}>

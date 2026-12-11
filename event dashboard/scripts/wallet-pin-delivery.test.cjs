@@ -43,6 +43,7 @@ function fixture(t) {
     const context = { module, exports: module.exports, require: localRequire, Buffer, URL, Date, Response, Request, Headers, AbortSignal,
       process: { cwd: () => dir, env: {} }, console: { log() {}, warn() {} },
       fetch: async (url, init) => {
+        if (state.beforeSend) await state.beforeSend(JSON.parse(init.body));
         state.requests.push(JSON.parse(init.body));
         if (state.fail) throw new Error('Simulated network failure');
         return new Response(JSON.stringify({ result: true, id: 'synthetic-accepted' }), { status: 200 });
@@ -55,6 +56,7 @@ function fixture(t) {
     }
     return module.exports;
   }
+  load('lib/whatsapp/wallet-delivery-state.ts').initWalletDeliverySchema(db);
   const pins = load('lib/wallet-pin-delivery.ts'); pins.initWalletPinDeliverySchema(db);
   load('lib/wallet-qr-codes.ts').initWalletQrCodeSchema(db);
   const legacy = (id = 'LEGACY', pin = '012345') => {
@@ -64,7 +66,8 @@ function fixture(t) {
   };
   const send = id => load('lib/whatsapp/wallet-pass-send.ts').sendWalletPassWhatsApp({ txnId: id, origin: 'https://venue.example', format: 'pdf', force: true, actor: 'Synthetic Staff' });
   const request = body => ({ json: async () => body, headers: new Headers({ host: 'venue.example' }), nextUrl: new URL('https://venue.example/api/wallets') });
-  return { dir, db, config, state, load, pins, legacy, send, request };
+  const ageSend = () => db.prepare('UPDATE wallet_whatsapp_sends SET started_at=?, finished_at=?').run(Date.now() - 180000, Date.now() - 180000);
+  return { dir, db, config, state, load, pins, legacy, send, request, ageSend };
 }
 
 test('new issuance retains an authenticated encrypted PIN, with no PIN in staff responses or wallet listing', async t => {
@@ -82,6 +85,7 @@ test('new issuance retains an authenticated encrypted PIN, with no PIN in staff 
   assert.ok(!row.encrypted_pin.includes(delivered));
   assert.equal(fs.statSync(path.join(f.dir, 'data/wallet-pin.key')).mode & 0o077, 0);
   const before = f.db.prepare('SELECT * FROM wallets').get();
+  f.ageSend();
   assert.equal((await f.send(body.txnId)).ok, true);
   assert.equal(f.state.requests[1].template.bodyValues[2], f.state.requests[0].template.bodyValues[2]);
   assert.deepEqual(f.db.prepare('SELECT * FROM wallets').get(), before);
@@ -105,8 +109,10 @@ test('first legacy resend changes the PIN once; failures and concurrent retries 
   assert.equal(bcrypt.compareSync(first, after.pin_hash), true);
   assert.deepEqual({ ...after, pin_hash: before.pin_hash }, before);
   f.state.fail = false;
+  f.ageSend();
   const result = await Promise.all([f.send(id), f.send(id)]);
-  assert.ok(result.every(r => r.ok));
+  assert.equal(result.filter(r => r.ok).length, 1);
+  assert.ok(result.find(r => !r.ok).retryAt > Date.now());
   for (const message of f.state.requests) assert.ok(message.template.bodyValues[2].includes(`PIN: ${first}`));
   assert.equal(f.db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action = 'wallet_pin_replaced_for_delivery'").get().n, 1);
   assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM audit_log').all()).includes(first));
@@ -116,6 +122,7 @@ test('first legacy resend changes the PIN once; failures and concurrent retries 
 test('concurrent first resends cannot replace one another’s newly allocated PIN', async t => {
   const f = fixture(t); const id = f.legacy();
   await Promise.all([f.send(id), f.send(id), f.send(id)]);
+  assert.equal(f.state.requests.length, 1);
   const references = f.state.requests.map(r => r.template.bodyValues[2]);
   assert.equal(new Set(references).size, 1);
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM wallet_delivery_pins').get().n, 1);
@@ -175,6 +182,7 @@ test('audit failure rolls back legacy PIN replacement and a redemption racing re
   assert.deepEqual(f.db.prepare('SELECT * FROM wallets').get(), before);
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM wallet_delivery_pins').get().n, 0);
   f.db.exec('DROP TRIGGER fail_audit');
+  f.ageSend();
   const crypto = f.load('lib/crypto.ts');
   const verify = crypto.verifyPin;
   let resume;
@@ -188,4 +196,127 @@ test('audit failure rolls back legacy PIN replacement and a redemption racing re
   assert.match(result.message, /PIN changed/);
   assert.equal(f.db.prepare('SELECT balance FROM wallets').get().balance, before.balance);
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM redemptions').get().n, 0);
+});
+
+
+test('send state blocks automatic/manual overlap and rapid resends across independent DB connections', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const status = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  const other = new Database(path.join(f.dir, 'test.db')); t.after(() => other.close());
+  f.state.beforeSend = async () => {
+    assert.equal(status.claimWalletSend(other, id).claimed, false);
+    assert.equal(status.walletDeliveryStatus(other, id).state, 'sending');
+  };
+  await f.send(id);
+  const route = f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts');
+  const context = { params: Promise.resolve({ txnId: id }) };
+  const response = await route.POST(f.request({ format: 'pdf' }), context);
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get('Retry-After')) > 0);
+  assert.equal(f.state.requests.length, 1);
+  for (const role of [null, 'captain', 'cashier']) {
+    f.state.role = role;
+    assert.equal((await route.GET(null, context)).status, role ? 403 : 401);
+  }
+  for (const role of ['host', 'manager', 'entry']) {
+    f.state.role = role;
+    const result = await route.GET(null, context);
+    assert.equal(result.headers.get('cache-control'), 'private, no-store');
+    const body = await result.json();
+    assert.equal(body.delivery.state, 'accepted');
+    assert.deepEqual(Object.keys(body.delivery).sort(), ['canRetry', 'lastAttemptAt', 'retryAt', 'state']);
+    assert.equal(body.delivery.canRetry, false);
+  }
+  assert.equal(f.state.requests.length, 1, 'status reads never dispatch');
+});
+
+test('provider uncertainty and abandoned sends are visible and never retried automatically', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const state = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  f.state.fail = true; await f.send(id);
+  assert.equal(state.walletDeliveryStatus(f.db, id).state, 'uncertain');
+  assert.equal((await f.send(id)).ok, false);
+  assert.equal(f.state.requests.length, 1);
+  f.ageSend();
+  const claim = state.claimWalletSend(f.db, id);
+  assert.equal(claim.claimed, true);
+  f.db.prepare('UPDATE wallet_whatsapp_sends SET started_at=?').run(Date.now() - 120001);
+  assert.equal(state.walletDeliveryStatus(f.db, id).state, 'uncertain');
+  assert.equal(state.walletDeliveryStatus(f.db, id).canRetry, true);
+  const next = state.claimWalletSend(f.db, id);
+  state.finishWalletSend(f.db, id, claim.attemptId, 'accepted', 'old-attempt');
+  assert.equal(state.walletDeliveryStatus(f.db, id).state, 'sending', 'late completion cannot overwrite a newer attempt');
+  state.finishWalletSend(f.db, id, next.attemptId, 'accepted', 'new-attempt');
+  assert.equal(state.walletDeliveryStatus(f.db, id).state, 'accepted');
+  assert.equal(f.state.requests.length, 1);
+});
+
+test('upgrading preserves prior accepted audit status without re-sending', t => {
+  const f = fixture(t); const id = f.legacy();
+  f.db.prepare("INSERT INTO audit_log(timestamp,action,entity_type,entity_id) VALUES (?,'wallet_pass_whatsapp_sent','wallet',?)").run(Date.now(), id);
+  const state = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  assert.equal(state.walletDeliveryStatus(f.db, id).state, 'accepted');
+  assert.equal(state.claimWalletSend(f.db, id).claimed, false);
+  assert.equal(f.state.requests.length, 0);
+});
+
+test('PDF is fetchable before submission; GET and HEAD serve the same prepared bytes without regenerating', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const route = f.load('app/api/public/wallet-voucher/[token]/route.ts');
+  let preparedBytes;
+  const fetchPdf = name => route.GET(null, { params: Promise.resolve({ token: name }) });
+  f.state.beforeSend = async message => {
+    const name = message.template.headerValues[0].split('/').pop();
+    assert.ok(name.endsWith('.pdf'));
+    const response = await fetchPdf(name);
+    assert.equal(response.status, 200);
+    preparedBytes = Buffer.from(await response.arrayBuffer());
+    assert.equal((await require('pdf-lib').PDFDocument.load(preparedBytes)).getPageCount(), 1);
+  };
+  const result = await f.send(id);
+  const name = result.passUrl.split('/').pop();
+  f.load('lib/whatsapp/wallet-voucher-pdf.ts').walletVoucherPdf = () => { throw new Error('must not regenerate'); };
+  const response = await fetchPdf(name);
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), preparedBytes);
+  const head = await route.HEAD(null, { params: Promise.resolve({ token: name }) });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-type'), 'application/pdf');
+  assert.equal(head.headers.get('content-length'), String(preparedBytes.length));
+  assert.equal(head.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+  const stored = f.db.prepare('SELECT * FROM wallet_voucher_media').get();
+  assert.match(stored.token_hash, /^[0-9a-f]{64}$/);
+  assert.equal(Object.hasOwn(stored, 'token'), false);
+  assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM audit_log').all()).includes(result.passUrl));
+  assert.equal((await fetchPdf('tampered' + name)).status, 401);
+  f.db.prepare("UPDATE wallets SET status='revoked'").run();
+  assert.equal((await fetchPdf(name)).status, 410);
+  f.db.prepare("UPDATE wallets SET status='active', expires_at=?").run(Date.now() - 1);
+  assert.equal((await fetchPdf(name)).status, 410);
+});
+
+test('legacy attachment links remain supported; missing or expired snapshots do not regenerate', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const signing = f.load('lib/signed-url.ts');
+  const route = f.load('app/api/public/wallet-voucher/[token]/route.ts');
+  const get = token => route.GET(null, { params: Promise.resolve({ token }) });
+  const token = signing.signWalletVoucherToken({ txnId: id });
+  assert.equal((await get(token)).status, 200);
+  assert.equal((await get(token + '.pdf')).status, 410);
+  assert.equal((await get(signing.signWalletVoucherToken({ txnId: id, ttlSeconds: -1 }) + '.pdf')).status, 401);
+  const result = await f.send(id);
+  f.db.prepare('UPDATE wallet_voucher_media SET expires_at=?').run(Date.now() - 1);
+  assert.equal((await get(result.passUrl.split('/').pop())).status, 410);
+});
+
+test('PDF preparation failure never rotates the PIN or submits a message', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const before = f.db.prepare('SELECT * FROM wallets').get();
+  f.load('lib/whatsapp/wallet-voucher-pdf.ts').walletVoucherPdf = () => { throw new Error('attachment generation failed'); };
+  await assert.rejects(f.send(id), /attachment generation failed/);
+  assert.deepEqual(f.db.prepare('SELECT * FROM wallets').get(), before);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM wallet_delivery_pins').get().n, 0);
+  assert.equal(f.state.requests.length, 0);
+  assert.equal(f.load('lib/whatsapp/wallet-delivery-state.ts').walletDeliveryStatus(f.db, id).state, 'failed');
 });

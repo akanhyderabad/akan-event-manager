@@ -444,3 +444,13 @@ page visits, cart and checkout activity, and live paid bookings. See
 definitions, bounded public tracking endpoints, staff-only reporting, India date
 ranges and additive SQLite tables. These counts are separate from legacy
 reservation funnels and existing Meta/GA marketing integrations.
+
+### Cover-voucher attachment reliability — 11 December 2026
+
+See [delivery investigation and release notes](COVER_VOUCHER_DELIVERY.md). Cover
+PDFs are prepared before submission and served from short-lived SQLite snapshots
+through signed `.pdf` URLs; legacy links remain supported. A persisted per-wallet
+send lease and one-minute cooldown prevent concurrent/repeated submissions.
+Issue Cover and History share a read-only send-status panel; accepted means
+provider acceptance, not delivery. No automatic retry or customer re-send is
+performed by the migration. Preserve the existing PIN key and database.

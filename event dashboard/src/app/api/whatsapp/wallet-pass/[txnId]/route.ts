@@ -2,9 +2,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { sendWalletPassWhatsApp, type SendPassResult } from '@/lib/whatsapp/wallet-pass-send';
 import { resolveRequestOrigin } from '@/lib/request-origin';
+import { getDb } from '@/lib/db';
+import { lookupWallet } from '@/lib/wallet';
+import { walletDeliveryStatus } from '@/lib/whatsapp/wallet-delivery-state';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Read-only submission status. Provider acceptance is not delivery confirmation. */
+export async function GET(_req: NextRequest, ctx: { params: Promise<{ txnId: string }> }) {
+  const session = await requireRole(['host', 'manager', 'entry']);
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if ('forbidden' in session) return NextResponse.json({ ok: false, message: session.message }, { status: session.status, headers });
+  const wallet = lookupWallet((await ctx.params).txnId);
+  if (!wallet) return NextResponse.json({ ok: false, message: 'Wallet not found.' }, { status: 404, headers });
+  return NextResponse.json({ ok: true, delivery: walletDeliveryStatus(getDb(), wallet.txn_id) }, { headers });
+}
 
 /**
  * POST /api/whatsapp/wallet-pass/[txnId]
@@ -42,8 +55,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: str
 
   if (!result.ok) {
     return NextResponse.json(
-      { ok: false, message: result.error || 'WhatsApp send failed.' },
-      { status: 400 },
+      { ok: false, message: result.error || 'WhatsApp send failed.', retryAt: result.retryAt },
+      { status: result.retryAt ? 429 : 400, headers: { 'Cache-Control': 'private, no-store',
+        ...(result.retryAt ? { 'Retry-After': String(Math.max(1, Math.ceil((result.retryAt - Date.now()) / 1000))) } : {}) } },
     );
   }
   return NextResponse.json({

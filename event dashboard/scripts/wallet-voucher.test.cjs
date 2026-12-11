@@ -18,7 +18,15 @@ function fixture(overrides = {}) {
   const config = new Map(Object.entries({ INTERAKT_API_SECRET: 'test-secret', WALLET_VOUCHER_TEMPLATE: 'test_voucher', VENUE_NAME: 'AKAN Hyderabad', ...overrides }));
   const wallet = { txn_id: 'TEST-COVER-001', name: 'Voucher Test Guest', phone: '+12025550100', cover_issued: 5000.5, entry_fee: 500, balance: 5000.5, status: 'active', expires_at: Date.now() + 86400000, event_id: 'test-event', pin_hash: issuedPinHash, pin_locked_until: null };
   const state = { config, wallet, requests: [], pdfInputs: [], audits: [], logs: [], sends: [], role: 'host', response: { id: 'test-message', result: true }, status: 200, env: {}, networkError: false };
+  const media = new Map();
   const stubs = {
+    'lib/whatsapp/wallet-delivery-state.ts': {
+      claimWalletSend: () => ({ claimed: true, attemptId: 'test-attempt' }),
+      finishWalletSend: () => {},
+      walletDeliveryStatus: () => ({ state: 'not_sent', retryAt: 0, canRetry: true }),
+      storeVoucherMedia: (_db, token, _id, _exp, pdf) => media.set(token, pdf),
+      readVoucherMedia: (_db, token) => media.get(token),
+    },
     'lib/db.ts': { getDb: () => null, getConfig: (key, fallback = '') => config.get(key) ?? fallback, setConfig: (key, value) => config.set(key, value), getAllConfig: () => Object.fromEntries(config) },
     'lib/wallet.ts': { lookupWallet: (id) => id === wallet.txn_id ? wallet : null,
       getWalletQrCode: (id) => { assert.equal(id, wallet.txn_id); return '12345'; },
@@ -78,7 +86,7 @@ test('PDF uses document header, correct recipient, original cover only, and sign
   assert.deepEqual(Array.from(body.template.bodyValues.slice(0, 4)), ['Voucher Test Guest', 'AKAN Hyderabad', '5,000.50', '12345 (PIN: 012345)']);
   const signing = f.load('lib/signed-url.ts');
   assert.equal(signing.verifyWalletViewToken(body.template.bodyValues[4].split('/').pop()).txnId, f.wallet.txn_id);
-  assert.equal(signing.verifyWalletVoucherToken(body.template.headerValues[0].split('/').pop()).txnId, f.wallet.txn_id);
+  assert.equal(signing.verifyWalletVoucherToken(body.template.headerValues[0].split('/').pop().replace(/\.pdf$/, '')).txnId, f.wallet.txn_id);
   assert.equal(JSON.stringify(f.wallet), before);
   assert.equal(f.logs.length, 0);
   assert.ok(!JSON.stringify(f.audits).includes(result.passUrl));
@@ -139,7 +147,7 @@ test('document messages include a verified PIN with leading zero, without exposi
     assert.equal(template.bodyValues[referenceIndex], '12345 (PIN: 012345)');
     assert.ok(!JSON.stringify({ result, audits: f.audits, logs: f.logs }).includes(issuedPin));
     const token = result.passUrl.split('/').pop();
-    const payload = f.load('lib/signed-url.ts').verifyWalletVoucherToken(token);
+    const payload = f.load('lib/signed-url.ts').verifyWalletVoucherToken(token.replace(/\.pdf$/, ''));
     assert.ok(!JSON.stringify(payload).includes(issuedPin));
     const response = await f.load('app/api/public/wallet-voucher/[token]/route.ts').GET(null, { params: Promise.resolve({ token }) });
     assert.equal(response.status, 200);

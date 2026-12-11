@@ -1,5 +1,7 @@
 'use client';
 
+import CoverVoucherDelivery from '@/components/CoverVoucherDelivery';
+
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -520,52 +522,7 @@ function IssueClient() {
 // ─── Sub-components ────────────────────────────────────────────────────────
 
 function WhatsAppVoucher({ result }: { result: IssueResult }) {
-  const [status, setStatus] = useState<'idle' | 'sending' | 'accepted' | 'failed'>('idle');
-  const [message, setMessage] = useState('');
-  const sending = useRef(false);
-  const autoPdf = result.whatsappQueued && result.whatsappFormat === 'pdf';
-
-  async function send() {
-    if (sending.current || status === 'accepted') return;
-    sending.current = true;
-    setStatus('sending');
-    setMessage('Sending PDF voucher…');
-    try {
-      const response = await fetch(`/api/whatsapp/wallet-pass/${encodeURIComponent(result.txnId)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: 'pdf' }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.message || 'Could not send the voucher.');
-      setStatus('accepted');
-      setMessage('Voucher accepted for WhatsApp delivery. Delivery to the customer is not yet confirmed.');
-    } catch (error) {
-      setStatus('failed');
-      setMessage(error instanceof Error ? error.message : 'Could not confirm sending. Check Interakt before retrying.');
-    } finally {
-      sending.current = false;
-    }
-  }
-
-  return (
-    <section aria-labelledby="whatsapp-voucher-heading" className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-      <h2 id="whatsapp-voucher-heading" className="font-semibold text-slate-900">Send cover voucher</h2>
-      <p className="mt-1 text-sm text-slate-600">PDF voucher to <strong>{result.guestPhone}</strong>, with the cover amount and QR. The WhatsApp message also includes the guest’s PIN.</p>
-      {result.whatsappQueued && status === 'idle' && (
-        <p className="mt-2 text-sm text-slate-600">
-          Automatic {autoPdf ? 'PDF voucher' : 'image pass'} sending has started. Check WhatsApp delivery before sending again.
-        </p>
-      )}
-      <button type="button" className="btn btn-primary mt-3 w-full"
-        onClick={send} disabled={status === 'sending' || status === 'accepted'}>
-        {status === 'sending' ? 'Sending voucher…' : status === 'accepted' ? 'Accepted for delivery'
-          : status === 'failed' ? 'Retry WhatsApp voucher' : autoPdf ? 'Send PDF voucher again' : 'Send voucher on WhatsApp'}
-      </button>
-      {message && <p role={status === 'failed' ? 'alert' : 'status'} className={`mt-3 text-sm ${status === 'failed' ? 'text-rose-700' : 'text-emerald-800'}`}>{message}</p>}
-      {status === 'failed' && <p className="mt-1 text-xs text-slate-600">The wallet is already issued. You can retry here or download the voucher below.</p>}
-    </section>
-  );
+  return <CoverVoucherDelivery key={result.txnId} txnId={result.txnId} phone={result.guestPhone} autoStarted={Boolean(result.whatsappQueued)} />;
 }
 
 /**
