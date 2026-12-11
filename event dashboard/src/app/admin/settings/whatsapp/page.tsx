@@ -365,7 +365,7 @@ export default function WhatsAppSettingsPage() {
           </div>
           <details className="text-xs text-slate-600">
             <summary className="cursor-pointer font-medium">PDF template setup</summary>
-            <p className="mt-2">Use a Document header with no buttons. Akan's approved <span className="font-mono">cover_issued</span> template uses customer name, cover amount, QR code ID and expiry in IST. The QR code ID matches the attached PDF.</p>
+            <p className="mt-2">Use a Document header with no buttons. Akan's approved <span className="font-mono">cover_issued</span> template uses customer name, cover amount, QR code ID and expiry in IST. New wallet messages include the guest’s PIN beside the QR code ID. The ID matches the attached PDF.</p>
             <p className="mt-2">Other template names use the five-variable message below and need their own approval. The existing <span className="font-mono">cover_issued</span> message does not include a wallet link.</p>
             <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-white border border-slate-200 p-3 font-sans">{`Hi {{1}},
 

@@ -9,19 +9,24 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const { PDFDocument } = require('pdf-lib');
+const bcrypt = require('bcryptjs');
+const issuedPin = '012345';
+const issuedPinHash = bcrypt.hashSync(issuedPin, 4);
 const root = path.resolve(__dirname, '../src');
 
 function fixture(overrides = {}) {
   const config = new Map(Object.entries({ INTERAKT_API_SECRET: 'test-secret', WALLET_VOUCHER_TEMPLATE: 'test_voucher', VENUE_NAME: 'AKAN Hyderabad', ...overrides }));
-  const wallet = { txn_id: 'TEST-COVER-001', name: 'Voucher Test Guest', phone: '+12025550100', cover_issued: 5000.5, entry_fee: 500, balance: 5000.5, status: 'active', expires_at: Date.now() + 86400000, event_id: 'test-event' };
-  const state = { config, wallet, requests: [], pdfInputs: [], audits: [], logs: [], role: 'host', response: { id: 'test-message', result: true }, status: 200, env: {}, networkError: false };
+  const wallet = { txn_id: 'TEST-COVER-001', name: 'Voucher Test Guest', phone: '+12025550100', cover_issued: 5000.5, entry_fee: 500, balance: 5000.5, status: 'active', expires_at: Date.now() + 86400000, event_id: 'test-event', pin_hash: issuedPinHash, pin_locked_until: null };
+  const state = { config, wallet, requests: [], pdfInputs: [], audits: [], logs: [], sends: [], role: 'host', response: { id: 'test-message', result: true }, status: 200, env: {}, networkError: false };
   const stubs = {
     'lib/db.ts': { getConfig: (key, fallback = '') => config.get(key) ?? fallback, setConfig: (key, value) => config.set(key, value), getAllConfig: () => Object.fromEntries(config) },
     'lib/wallet.ts': { lookupWallet: (id) => id === wallet.txn_id ? wallet : null,
-      getWalletQrCode: (id) => { assert.equal(id, wallet.txn_id); return '12345'; } },
+      getWalletQrCode: (id) => { assert.equal(id, wallet.txn_id); return '12345'; },
+      issueWallet: async () => ({ txnId: wallet.txn_id, qrCodeId: '12345', pin: issuedPin, guestId: 'test-guest', balance: wallet.balance, expiresAt: wallet.expires_at }) },
     'lib/events.ts': { getEvent: () => ({ name: 'Local Demo Event' }) },
     'lib/audit.ts': { logAudit: (entry) => state.audits.push(entry) },
-    'lib/auth.ts': { requireRole: async (roles) => roles.includes(state.role) ? { name: 'Test Staff', role: state.role } : { forbidden: true, status: state.role ? 403 : 401, message: 'Not authorized' } },
+    'lib/auth.ts': { getSession: async () => state.role ? { name: 'Test Staff', role: state.role } : null,
+      requireRole: async (roles) => roles.includes(state.role) ? { name: 'Test Staff', role: state.role } : { forbidden: true, status: state.role ? 403 : 401, message: 'Not authorized' } },
   };
   const cache = new Map();
   function load(relative) {
@@ -45,6 +50,10 @@ function fixture(overrides = {}) {
     if (key === 'lib/pdf/pass.ts') {
       const generate = module.exports.generatePassPdf;
       module.exports.generatePassPdf = (input) => { state.pdfInputs.push(input); return generate(input); };
+    }
+    if (key === 'lib/whatsapp/wallet-pass-send.ts') {
+      const send = module.exports.sendWalletPassWhatsApp;
+      module.exports.sendWalletPassWhatsApp = (input) => { const pending = send(input); state.sends.push(pending); return pending; };
     }
     return module.exports;
   }
@@ -112,6 +121,79 @@ test('approved cover_issued uses four variables and the PDF QR ID with an IST ex
     assert.equal((await f.send()).ok, false);
   }
   assert.equal(f.requests.length, 1);
+});
+
+test('document messages include a verified PIN with leading zero, without exposing it in the PDF, URLs or audit', async () => {
+  for (const templateName of ['cover_issued', 'test_voucher']) {
+    const f = fixture({ WALLET_VOUCHER_TEMPLATE: templateName });
+    const before = JSON.stringify(f.wallet);
+    const result = await f.send({ pin: issuedPin, qrCodeId: 'forged-id' });
+    assert.equal(result.ok, true);
+    const template = f.requests[0].body.template;
+    const referenceIndex = templateName === 'cover_issued' ? 2 : 3;
+    assert.equal(template.bodyValues.length, templateName === 'cover_issued' ? 4 : 5);
+    assert.equal(template.bodyValues[referenceIndex], '12345 (PIN: 012345)');
+    assert.ok(!JSON.stringify({ result, audits: f.audits, logs: f.logs }).includes(issuedPin));
+    const token = result.passUrl.split('/').pop();
+    const payload = f.load('lib/signed-url.ts').verifyWalletVoucherToken(token);
+    assert.ok(!JSON.stringify(payload).includes(issuedPin));
+    const response = await f.load('app/api/public/wallet-voucher/[token]/route.ts').GET(null, { params: Promise.resolve({ token }) });
+    assert.equal(response.status, 200);
+    assert.equal(f.pdfInputs[0].qrCodeId, '12345');
+    assert.ok(!JSON.stringify(f.pdfInputs).includes(issuedPin));
+    assert.equal(JSON.stringify(f.wallet), before);
+  }
+});
+
+test('wrong, malformed and locked PINs cannot be sent; checking never changes a wallet balance or PIN', async () => {
+  const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued' });
+  const before = JSON.stringify(f.wallet);
+  for (const pin of ['999999', '', 12345, '012345\nPIN: 999999', '1'.repeat(1000)]) {
+    assert.equal((await f.send({ pin })).ok, false);
+  }
+  assert.equal(f.requests.length, 0);
+  assert.equal(JSON.stringify(f.wallet), before);
+  f.wallet.pin_locked_until = Date.now() + 60000;
+  assert.equal((await f.send({ pin: issuedPin })).ok, false);
+  assert.equal(f.requests.length, 0);
+});
+
+test('PIN checking is bounded per wallet across callers, including retries', async () => {
+  const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued' });
+  for (let i = 0; i < 5; i++) assert.equal((await f.send({ pin: '999999', actor: `staff-${i}` })).ok, false);
+  const result = await f.send({ pin: issuedPin });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /temporarily locked/);
+  assert.equal(f.requests.length, 0);
+});
+
+test('PIN-bearing provider errors cannot leak the submitted message into logs, audit or the staff response', async () => {
+  const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued' });
+  f.state.status = 400;
+  f.state.response = { result: false, message: `Invalid value 12345 (PIN: ${issuedPin})` };
+  const result = await f.send({ pin: issuedPin });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Check Interakt/);
+  assert.ok(!JSON.stringify({ result, audits: f.audits, logs: f.logs }).includes(issuedPin));
+  f.state.status = 200;
+  f.state.response = { id: 'retry-accepted', result: true };
+  assert.equal((await f.send({ pin: issuedPin })).ok, true);
+  assert.equal(f.requests[1].body.template.bodyValues[2], '12345 (PIN: 012345)');
+});
+
+test('Issue Cover automatic delivery and authenticated resend both pass the issued PIN to the real sender', async () => {
+  const f = fixture({ WALLET_VOUCHER_TEMPLATE: 'cover_issued', AUTO_SEND_WHATSAPP_PASS: '1', WALLET_PASS_FORMAT: 'pdf' });
+  const request = body => ({ json: async () => body, headers: new Headers({ host: 'venue.example' }), nextUrl: new URL('https://venue.example/api/wallets') });
+  const issued = await f.load('app/api/wallets/route.ts').POST(request({ name: 'Synthetic Guest', phone: '+12025550100', entryFee: 0, coverIssued: 5000.5, paymentMethod: 'cash' }));
+  assert.equal(issued.status, 200);
+  const result = await issued.json();
+  assert.equal(result.pin, issuedPin);
+  await Promise.all(f.sends);
+  assert.equal(f.requests[0].body.template.bodyValues[2], '12345 (PIN: 012345)');
+  const response = await f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts').POST(request({ format: 'pdf', pin: result.pin }), { params: Promise.resolve({ txnId: result.txnId }) });
+  assert.equal(response.status, 200);
+  assert.equal(f.requests[1].body.template.bodyValues[2], '12345 (PIN: 012345)');
+  assert.ok(!JSON.stringify(await response.json()).includes(issuedPin));
 });
 
 test('settings require authentication and integration changes require the host', async () => {

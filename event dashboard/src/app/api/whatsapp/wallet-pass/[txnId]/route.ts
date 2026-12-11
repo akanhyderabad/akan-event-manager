@@ -16,8 +16,9 @@ export const dynamic = 'force-dynamic';
  * Force-sends regardless of AUTO_SEND_WHATSAPP_PASS toggle — the operator
  * making this call IS the decision.
  *
- * Body (optional): { format?: 'image' | 'pdf', qrCodeId?: string }.
- * PDF uses the wallet's stored recipient and never embeds its PIN.
+ * Body (optional): { format?: 'image' | 'pdf', qrCodeId?: string, pin?: string }.
+ * Uses the stored recipient. A supplied PIN is checked against the wallet and
+ * included only in the document message body, never the PDF or its signed URL.
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: string }> }) {
   const session = await requireRole(['host', 'manager', 'entry']);
@@ -26,9 +27,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: str
   }
 
   const { txnId } = await ctx.params;
-  const body = await req.json().catch(() => ({})) as { qrCodeId?: string; format?: 'image' | 'pdf' } | null;
-  if (!body || (body.format !== undefined && body.format !== 'image' && body.format !== 'pdf')) {
+  const body = await req.json().catch(() => null) as { qrCodeId?: string; format?: 'image' | 'pdf'; pin?: string } | null;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || (body.format !== undefined && body.format !== 'image' && body.format !== 'pdf')) {
     return NextResponse.json({ ok: false, message: 'Invalid voucher format.' }, { status: 400 });
+  }
+  if (body.pin !== undefined && (typeof body.pin !== 'string' || !/^\d{4,12}$/.test(body.pin))) {
+    return NextResponse.json({ ok: false, message: 'Enter the issued PIN as digits, including any leading zero.' }, { status: 400 });
   }
 
   const origin = resolveRequestOrigin(req);
@@ -36,6 +40,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: str
     txnId,
     origin,
     qrCodeId: body.qrCodeId,
+    pin: body.pin,
     actor: session.name,
     force: true,
     format: body.format,

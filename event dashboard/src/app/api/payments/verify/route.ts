@@ -571,6 +571,7 @@ export async function POST(req: NextRequest) {
         || req.nextUrl.origin;
       sendWalletPassWhatsApp({
         txnId: result.txnId,
+        pin: result.pin,
         origin: origin.startsWith('http') ? origin : `https://${origin}`,
         actor: 'public-web',
       }).catch(() => { /* never block on WhatsApp */ });

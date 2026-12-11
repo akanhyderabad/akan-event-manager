@@ -171,6 +171,26 @@ amount in INR (excluding entry fees), five-digit cover ID, expiry formatted in I
 The ID matches the attached PDF's caption. Missing expiry blocks this template;
 client-supplied display IDs are not used. Its approved text has no wallet link.
 
+From 11 December 2026, new wallet issuance passes the transient generated PIN
+to the document sender. The existing cover-ID body variable becomes
+`12345 (PIN: 012345)`; `cover_issued` still receives four variables, with no
+template/configuration change. Other document templates use the same labelled
+reference in their existing fourth variable. Image templates stay unchanged.
+Issue Cover's manual retry passes the PIN still held in the issue result.
+The sender validates numeric input and checks the wallet's bcrypt hash before
+sending to its stored recipient, preserves leading zeroes, respects current PIN
+lockouts and limits checks to five per wallet per five minutes per process.
+Neither verification nor retry changes the PIN, balance or redemption counters.
+Provider errors for PIN-bearing messages use a generic response to prevent
+upstream body echoes reaching audit logs or staff responses.
+
+Only the WhatsApp message includes the PIN: PDFs, QR payloads, signed URLs and
+audit records do not. No plaintext PIN is stored. Historical wallets only retain
+their hash, so a legacy resend with no known PIN keeps its old message rather
+than guessing/recovering/resetting a PIN. Existing delivered messages cannot be
+edited. Offline-ticket and full-cover payment issuance also forward their newly
+generated PINs. Tests use synthetic PINs/guests and mocked Interakt delivery.
+
 #### Five-digit cover IDs
 
 Each wallet receives a permanent numeric reference from `10000` to `99999`.
@@ -188,7 +208,9 @@ Wallet lookup requires an authenticated staff role and disables public caching.
 The QR payload, signed voucher/view links, payment receipts and audit references
 keep their original transaction IDs, so previously issued passes keep working.
 The short code is not an authorization token and is never derived from the PIN.
-Download/send endpoints ignore legacy caller-supplied display codes/PINs.
+Download endpoints ignore caller-supplied display codes/PINs. The send endpoint
+ignores caller-supplied display codes and verifies an optional issued PIN solely
+for the WhatsApp document message, as described above.
 
 Numbers are never reused (including expired/voided wallets). This provides 90,000
 references; the allocator explicitly refuses new allocations at exhaustion and

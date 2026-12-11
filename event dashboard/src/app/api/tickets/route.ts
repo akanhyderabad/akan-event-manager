@@ -186,6 +186,7 @@ export async function POST(req: NextRequest) {
           txnId: result.txnId,
           origin,
           qrCodeId: result.qrCodeId,
+          pin: result.pin,
           actor: session.name,
         }).catch(() => { /* never block ticket create */ });
       }

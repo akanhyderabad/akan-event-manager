@@ -546,7 +546,7 @@ function WhatsAppVoucher({ result }: { result: IssueResult }) {
       const response = await fetch(`/api/whatsapp/wallet-pass/${encodeURIComponent(result.txnId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: 'pdf' }),
+        body: JSON.stringify({ format: 'pdf', pin: result.pin }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.message || 'Could not send the voucher.');
@@ -563,7 +563,7 @@ function WhatsAppVoucher({ result }: { result: IssueResult }) {
   return (
     <section aria-labelledby="whatsapp-voucher-heading" className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
       <h2 id="whatsapp-voucher-heading" className="font-semibold text-slate-900">Send cover voucher</h2>
-      <p className="mt-1 text-sm text-slate-600">PDF voucher to <strong>{result.guestPhone}</strong>, with the cover amount, QR and wallet link.</p>
+      <p className="mt-1 text-sm text-slate-600">PDF voucher to <strong>{result.guestPhone}</strong>, with the cover amount and QR. The WhatsApp message also includes the guest’s PIN.</p>
       {result.whatsappQueued && status === 'idle' && (
         <p className="mt-2 text-sm text-slate-600">
           Automatic {autoPdf ? 'PDF voucher' : 'image pass'} sending has started. Check WhatsApp delivery before sending again.

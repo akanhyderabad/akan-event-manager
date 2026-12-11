@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
         txnId: result.txnId,
         origin,
         qrCodeId: result.qrCodeId,
+        pin: result.pin,
         actor: session.name,
       }).catch(() => { /* logged via audit; never block this request */ });
     }

@@ -786,3 +786,22 @@ respective `nye-20261210-coupons-9af830f` releases and restart the two event ser
 Keep the shared database and additive analytics tables. Prefer a forward fix for
 the public tracking proxy: the earlier analytics public builds reject traffic
 behind the live reverse proxy.
+
+### Cover-voucher WhatsApp PIN — release requirements, 11 December 2026
+
+Dashboard-only change: Issue Cover, offline-ticket issuance and full-cover
+payment issuance pass their generated PIN to the existing document sender.
+Manual Issue Cover retries pass the PIN held in the result screen. The sender
+verifies it against the wallet hash and includes `Cover ID (PIN: digits)` in the
+existing template variable. No Interakt credential/template/configuration,
+database schema, public app or PDF endpoint change is required. No plaintext
+PINs are saved or placed in URLs/logs; historical no-PIN resends remain supported.
+
+Run `scripts/wallet-voucher.test.cjs`, wallet QR/refund/collection regressions and
+ticket-sale/guest-detail checks, then build the dashboard with its worker disabled
+and isolated data. Before activating, back up shared SQLite, preserve all signing
+settings and the runtime WhatsApp worker, and compare changed source files with
+the live release. Verify compiled Issue Cover sends its result PIN and the real
+sender's mocked provider receives the labelled value. Do not send a real guest
+message or issue a live wallet merely to test deployment. Roll back only the
+dashboard code pointer if needed; keep shared balances, hashes and audit data.
