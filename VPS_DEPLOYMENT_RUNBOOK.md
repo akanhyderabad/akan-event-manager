@@ -823,3 +823,30 @@ runtime WhatsApp worker. Browser verification loaded the live Issue Cover page
 with its event selector and collection summary. No real wallet, payment or
 customer message was created for QA; Interakt delivery to a real handset was not
 tested in this release. Existing approved `cover_issued` configuration is intact.
+
+### Separate Cover collections page — 11 December 2026
+
+Deployed dashboard source `3aaf695046e705e3b44700cbb89dba08417c1439` at
+**15:58:21 IST on 11 December 2026**. The Operations menu now links to
+`/admin/cover-collections`, with event selection, payment-method totals, refunds
+and net receipts. Issue Cover no longer renders the collection/refund panel.
+Default access remains host/manager/entry; custom staff access can grant the
+separate page. Only the actual host role can record refunds. No schema or
+configuration change was required.
+
+Dashboard current: `/home/events.akanhyd.com/app/releases/cover-collections-20261211-3aaf695`.
+Rollback dashboard: `cover-pin-20261211-28f9d84` under the same release directory.
+Public remains `nye-20261210-analytics-6594d9c`. Consistent pre-release and
+pre-activation backups, isolated build data, logs and `release.json` are under
+`/root/akan-nye-backups/20261211-cover-collections-3aaf695`.
+
+All changed existing dashboard files matched their preceding Git versions before
+overlay; new files were absent. All 24 collection, refund and page-access tests
+and dashboard builds passed locally and on Linux/Node 20. Authenticated browser
+checks verified the menu link, removal from Issue Cover, event switching,
+selection retained after reload, Refresh and the refund panel. The selected
+11 December event retained its pre-release total of INR 37,900. No live wallet,
+refund, payment or guest message was created during validation. Health checks
+confirmed both apps, protected collection/refund endpoints, open live ticket
+sales, unchanged configuration, stored wallet PIN hashes and order totals, and
+the enabled WhatsApp worker. Roll back code only; retain shared live data.
