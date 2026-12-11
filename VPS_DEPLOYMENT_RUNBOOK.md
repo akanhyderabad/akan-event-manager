@@ -805,3 +805,21 @@ the live release. Verify compiled Issue Cover sends its result PIN and the real
 sender's mocked provider receives the labelled value. Do not send a real guest
 message or issue a live wallet merely to test deployment. Roll back only the
 dashboard code pointer if needed; keep shared balances, hashes and audit data.
+
+Deployed source `28f9d848a227272d57c1e5d8eb0bba005d34433d` at **15:43:53 IST on
+11 December 2026**. Dashboard current points to
+`/home/events.akanhyd.com/app/releases/cover-pin-20261211-28f9d84`.
+Rollback target is `nye-20261210-analytics-92ed3e9` under the same releases
+directory. Public remains `nye-20261210-analytics-6594d9c`.
+
+Private consistent backups, build/test logs and `release.json` are under
+`/root/akan-nye-backups/20261211-cover-pin-28f9d84`. All eight changed dashboard
+files matched their prior Git versions before overlay. The Linux/Node 20 build
+and all 81 selected checks passed against isolated data with the worker disabled.
+A fresh backup preceded activation. Health checks verified the Issue Cover page,
+public app, open live ticket sales, protected sender/analytics routes, unchanged
+configuration, existing wallet PIN hashes and order totals, and the enabled
+runtime WhatsApp worker. Browser verification loaded the live Issue Cover page
+with its event selector and collection summary. No real wallet, payment or
+customer message was created for QA; Interakt delivery to a real handset was not
+tested in this release. Existing approved `cover_issued` configuration is intact.
