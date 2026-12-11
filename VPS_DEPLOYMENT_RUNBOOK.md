@@ -939,3 +939,31 @@ authenticated browser verification at **19:57 IST** confirmed 11 December was
 selected by default, and manual switching to NYE and back worked. No live wallet,
 payment or guest message was created. No schema/config change is required;
 rollback changes the dashboard code pointer only and retains shared live data.
+
+### Cover attachment reliability release — 11 December 2026
+
+Dashboard source `c279c95d42512a39f4e1c0f21fa2f8abd63d18b1` was activated
+at 22:12 IST (16:42 UTC) as `app/releases/voucher-media-20261211-c279c95`.
+Previous dashboard: `default-event-20261211-26a4596`. Public remains
+`public-app/releases/nye-20261210-analytics-6594d9c`; its service and release
+were unchanged. Production still uses systemd ports 3200/3201 and shared data.
+
+The focused source overlay matched prior live files; lockfiles did not change.
+All 71 targeted tests and the dashboard build passed locally and on Linux/Node
+20. Pre-stage and fresh pre-activation consistent SQLite backups, PIN key copies,
+isolated build data, test/build logs and `release.json` are under:
+`/root/akan-nye-backups/20261211-voucher-media-c279c95`.
+
+The two additive tables `wallet_whatsapp_sends` and `wallet_voucher_media` were
+initialized. DB integrity, existing PIN hashes, original key and ticket worker
+configuration were verified after activation. Public home and event list
+returned 200, anonymous wallet/status APIs remained protected, and an invalid
+`.pdf` attachment returned 401. The new History panel displayed prior submission
+status, last-attempt time, private-PIN copy and disabled resend until staff
+confirmation. Refresh performed no send. Post-activation error scan was clear.
+No customer or test messages were sent as part of this release. Actual WhatsApp
+delivery validation remains pending recipient approval.
+
+Read [attachment behavior and rollback limitations](COVER_VOUCHER_DELIVERY.md):
+after new `.pdf` links have been sent, preserve the compatible media route on
+rollback. Never restore the live DB or PIN key to an older snapshot.

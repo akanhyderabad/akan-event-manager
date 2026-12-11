@@ -74,3 +74,12 @@ mocked in tests; no real messages are sent.
 Provider acceptance is not delivery. Actual Delivered/Read/Error Details must
 still be checked in Interakt; this release does not configure delivery webhooks.
 A consented real delivery test remains pending.
+
+## Production status
+
+Deployed 11 December 2026 at 22:12 IST from
+`c279c95d42512a39f4e1c0f21fa2f8abd63d18b1`. Server build, 71 tests, live health
+checks and the authenticated History panel passed. Details and backup locations
+are in the deployment runbook. The previously observed provider media failure
+still needs a consented real-message check; do not treat this release as proof
+of delivery or trigger bulk retries.
