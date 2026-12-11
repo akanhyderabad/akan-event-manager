@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import WalletDetailsDialog from '@/components/WalletDetailsDialog';
 
 type TxnKind = 'entry' | 'redemption' | 'refund';
 type TxnStatus = 'Active' | 'Exhausted' | 'Expired' | 'Voided' | 'Pending' | 'Settled' | 'Reversed' | 'Refunded';
@@ -106,6 +107,7 @@ export default function HistoryPage() {
   const [me, setMe]             = useState<Me | null>(null);
   const [busyId, setBusyId]     = useState<string | null>(null);
   const [toast, setToast]       = useState<string | null>(null);
+  const [selectedWalletId, setSelectedWalletId] = useState<string | null>(null);
 
   // session — to gate the Action column
   useEffect(() => {
@@ -379,7 +381,7 @@ export default function HistoryPage() {
                           onVoid={() => voidWallet(r.wallet_txn_id)}
                           onSettle={() => settle(r.id.replace(/^redeem:/, ''))}
                           onUnsettle={() => unsettle(r.id.replace(/^redeem:/, ''))}
-                          onPivot={() => setQ(r.wallet_txn_id)}
+                          onView={() => setSelectedWalletId(r.wallet_txn_id)}
                         />
                       </td>
                     </tr>
@@ -426,13 +428,20 @@ export default function HistoryPage() {
                   onVoid={() => voidWallet(r.wallet_txn_id)}
                   onSettle={() => settle(r.id.replace(/^redeem:/, ''))}
                   onUnsettle={() => unsettle(r.id.replace(/^redeem:/, ''))}
-                  onPivot={() => setQ(r.wallet_txn_id)}
+                  onView={() => setSelectedWalletId(r.wallet_txn_id)}
                 />
               </div>
             </li>
           );
         })}
       </ul>
+
+      {selectedWalletId && (
+        <WalletDetailsDialog key={selectedWalletId} txnId={selectedWalletId}
+          canSend={!!me && ['host', 'manager', 'entry'].includes(me.role)}
+          onClose={() => setSelectedWalletId(null)}
+          onShowTransactions={() => { setQ(selectedWalletId); setSelectedWalletId(null); }} />
+      )}
 
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm shadow-elevated">
@@ -456,7 +465,7 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: 
 }
 
 function ActionButtons({
-  row, busy, canMutate, canSettle, onVoid, onSettle, onUnsettle, onPivot,
+  row, busy, canMutate, canSettle, onVoid, onSettle, onUnsettle, onView,
 }: {
   row: TransactionRow;
   busy: boolean;
@@ -465,15 +474,15 @@ function ActionButtons({
   onVoid: () => void;
   onSettle: () => void;
   onUnsettle: () => void;
-  onPivot: () => void;
+  onView: () => void;
 }) {
   return (
     <div className="inline-flex items-center gap-1 flex-wrap justify-end">
       <button
         type="button"
-        onClick={onPivot}
+        onClick={onView}
         className="text-[11px] text-slate-500 hover:text-brand-600 px-2 py-1 rounded hover:bg-slate-100"
-        title="Show every event for this wallet"
+        title="Open wallet details and cover voucher"
       >
         View
       </button>
