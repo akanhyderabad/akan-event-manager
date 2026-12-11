@@ -850,3 +850,31 @@ refund, payment or guest message was created during validation. Health checks
 confirmed both apps, protected collection/refund endpoints, open live ticket
 sales, unchanged configuration, stored wallet PIN hashes and order totals, and
 the enabled WhatsApp worker. Roll back code only; retain shared live data.
+
+### History wallet details and voucher resend — 11 December 2026
+
+Deployed focused dashboard source `d2cb4040daaabfed7c03523f6ca5cc2b46f62f16`
+at **18:58:18 IST on 11 December 2026**. History → View now opens the existing
+wallet's QR, balance, expiry, downloads and explicit WhatsApp PDF resend controls.
+See [History voucher behavior](HISTORY_VOUCHER_DETAILS.md). No schema, credential,
+template or public-app change was required.
+
+Dashboard current: `/home/events.akanhyd.com/app/releases/history-voucher-20261211-d2cb404`.
+Rollback: `cover-collections-20261211-3aaf695` under the same release directory.
+Public remains `nye-20261210-analytics-6594d9c`. Consistent SQLite backups,
+isolated build data, test/build logs and the final `release.json` are under
+`/root/akan-nye-backups/20261211-history-voucher-d2cb404`.
+
+The live History source and dependency lock matched the expected prior versions
+before the two-file overlay. All 23 wallet voucher/QR checks and the production
+build passed on Linux/Node 20. The first activation automatically rolled back
+because its anonymous History-page check encountered the expected login redirect.
+The corrected check verified the exact compiled History asset over HTTPS; the
+second activation passed. Both event services are active, wallet lookup still
+rejects unauthenticated requests, and the runtime WhatsApp worker remains enabled.
+
+Authenticated browser verification opened an active wallet from History and
+confirmed its QR, current balance, expiry, optional original PIN field and resend
+button. No live message, wallet issuance, payment, refund or check-in was performed
+for QA. Historical PINs remain unrecoverable and are never reset or persisted by
+this feature. Roll back only the dashboard code pointer; retain shared live data.
