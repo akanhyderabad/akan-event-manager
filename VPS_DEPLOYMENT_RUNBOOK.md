@@ -994,3 +994,32 @@ rendered synthetic PDF, and a read-only PDF retrieval for an existing affected
 booking. Test notifications must be mocked; do not submit live test bookings.
 Rollback switches both release symlinks to their prior targets and restarts the
 two event services. Never restore the database to roll back this code change.
+
+Deployment verified on 12 December 2026 from commit
+`e67d77f5efac4815f0e574e13ab8b736c85f2b67`:
+
+| App | Active release | Rollback release |
+|---|---|---|
+| Dashboard | `app/releases/reservation-20261212-e67d77f` | `app/releases/voucher-media-20261211-c279c95` |
+| Public | `public-app/releases/reservation-20261212-e67d77f` | `public-app/releases/nye-20261210-analytics-6594d9c` |
+
+Paths above are under `/home/events.akanhyd.com`. Consistent pre-stage and
+pre-activation backups, build/test logs, PIN-key backup and `release.json` are
+under `/root/akan-nye-backups/20261212-reservation-e67d77f`. Both builds and all
+28 selected regression tests passed locally and on the VPS. Public component
+lint retains its pre-existing 7 errors and 15 warnings; the new response helper
+passes lint. The synthetic pass was rendered and checked for wrapping/overlap.
+
+Live checks passed: public event page and new client asset return 200; an
+existing affected booking's PDF and token-gated public ticket lookup return 200;
+invalid pass links and anonymous wallet APIs remain protected; database
+integrity, existing PIN hashes, PIN encryption key and WhatsApp worker settings
+are preserved. No live reservation, payment or notification was created during
+verification. The browser can still reach both booking form steps.
+
+The initial activation was automatically rolled back because the loopback
+public health check omitted the app's existing 308 canonical HTTPS redirect.
+Both apps had started normally. The check was corrected to accept that local
+redirect while still requiring 200 from the public HTTPS page and assets, then
+activation and all checks passed. Preserve this distinction in future health
+checks; do not disable canonical redirects to satisfy a probe.
