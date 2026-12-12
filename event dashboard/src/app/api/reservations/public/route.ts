@@ -560,6 +560,12 @@ export async function POST(req: NextRequest) {
     tableSummary: tableTypeLabel || (selectedTableLabels.length > 0 ? selectedTableLabels.join(', ') : null),
     amountDueAtVenue: entryAmount + coverAmount,
     qrValue: `${origin}/admin/scan?token=${encodeURIComponent(qrToken)}`,
+  }).catch(() => {
+    // The reservation is already committed. An optional email attachment must
+    // not report a failed booking (and encourage duplicate submissions).
+    // Keep guest details, PINs and signed URLs out of the application log.
+    console.warn('[reservations/public] Pass PDF unavailable; reservation saved.');
+    return null;
   });
 
   if (abandonedLeadId) {
@@ -613,10 +619,10 @@ export async function POST(req: NextRequest) {
     coverAmount,
     amountDueAtVenue: entryAmount + coverAmount,
     qrUrl,
-    pdfAttachment: {
+    pdfAttachment: reservationPassPdf ? {
       filename: `reservation-${reservationId}.pdf`,
       content: Buffer.from(reservationPassPdf),
-    },
+    } : undefined,
   }).catch(() => { /* never block on booking emails */ });
 
   return NextResponse.json({

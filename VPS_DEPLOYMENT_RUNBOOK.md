@@ -967,3 +967,30 @@ delivery validation remains pending recipient approval.
 Read [attachment behavior and rollback limitations](COVER_VOUCHER_DELIVERY.md):
 after new `.pdf` links have been sent, preserve the compatible media route on
 rollback. Never restore the live DB or PIN key to an older snapshot.
+
+### Public reservation confirmation fix — 12 December 2026
+
+The public reservation endpoint previously saved the booking before generating
+its email PDF. Emoji in an event title (for example a decorative heart) caused
+the PDF's built-in WinAnsi font to throw, returning an empty 500 after the save.
+Before advising a guest to retry an affected submission, check their existing
+reservation for that event to avoid duplicate bookings.
+
+The reservation PDF now renders only characters supported by its built-in font,
+normalizes whitespace and wraps long names/titles/table labels. Stored text and
+signed QR payloads remain unchanged. Unsupported decorative emoji are omitted
+from the PDF; wholly unsupported text displays “See booking details”. This is
+not full Unicode font support. Any remaining attachment-generation failure is
+isolated from the saved booking; email still includes its QR link, and the
+reservation response and outbound integrations continue. The public form handles
+empty/invalid confirmations with guidance to contact Akan before booking again.
+
+Deploy the focused changes in both apps, preserving the existing source outside
+the commit, dependencies, shared data, wallet PIN key, environment and public
+asset prefix. No schema migration, new dependency or configuration is required.
+Checks: dashboard `node --test scripts/reservation-confirmation.test.cjs`, public
+`node --test scripts/reservation-response.test.cjs`, both production builds, a
+rendered synthetic PDF, and a read-only PDF retrieval for an existing affected
+booking. Test notifications must be mocked; do not submit live test bookings.
+Rollback switches both release symlinks to their prior targets and restarts the
+two event services. Never restore the database to roll back this code change.

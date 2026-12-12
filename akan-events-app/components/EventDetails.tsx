@@ -3,6 +3,7 @@
 import type { Event } from '@/lib/types';
 import { DIRECTIONS_URL, eventStart } from '@/lib/event-seo';
 import { fetchDashboardEvent } from '@/lib/dashboard-events';
+import { readReservationConfirmation, RESERVATION_RESPONSE_UNAVAILABLE } from '@/lib/reservation-response';
 import { collectFingerprint } from '@/lib/fingerprint';
 import {
   META_CUSTOM_EVENTS,
@@ -706,11 +707,8 @@ function BookingModal({
           selectedTables: selectedTablePayload,
           notes: `Reservation for ${event.title || event.name || ''}`.trim(),
         }),
-      });
-      const reservationPayload = await reservationResponse.json();
-      if (!reservationResponse.ok || !reservationPayload.ok) {
-        throw new Error(reservationPayload.message || 'Could not create reservation.');
-      }
+      }).catch(() => { throw new Error(RESERVATION_RESPONSE_UNAVAILABLE); });
+      const reservationPayload = await readReservationConfirmation(reservationResponse);
 
       setBookingId(reservationPayload.reservationId);
       if (typeof reservationPayload.qrToken === 'string' && reservationPayload.qrToken) {
