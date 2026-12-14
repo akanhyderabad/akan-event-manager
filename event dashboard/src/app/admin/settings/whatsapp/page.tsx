@@ -38,6 +38,10 @@ export default function WhatsAppSettingsPage() {
 
   // Form state
   const [apiSecret, setApiSecret] = useState('');
+  const [webhookSecret, setWebhookSecret] = useState('');
+  const [imageVoucherTemplate, setImageVoucherTemplate] = useState('');
+  const [imageVoucherLanguage, setImageVoucherLanguage] = useState('en');
+  const [deliveryStats, setDeliveryStats] = useState<Array<{ format: string; total: number; delivered: number; failed: number; pending: number }> | null>(null);
   const [businessPhone, setBusinessPhone] = useState('');
   /** When true, OTP_PROVIDER is set to 'whatsapp' (Interakt). When false, falls back to 'console'. */
   const [useWhatsAppForOtp, setUseWhatsAppForOtp] = useState(false);
@@ -64,6 +68,8 @@ export default function WhatsAppSettingsPage() {
   // Connection health (reads latest test-send audit row)
   const [status, setStatus] = useState<StatusResponse | null>(null);
   function refreshStatus() {
+    fetch('/api/settings/whatsapp/cover-delivery', { cache: 'no-store' })
+      .then(r => r.json()).then(d => { if (d.ok) setDeliveryStats(d.formats); }).catch(() => { setDeliveryStats(null); });
     fetch('/api/settings/whatsapp/status')
       .then((r) => r.json())
       .then((d: StatusResponse) => { if (d.ok) setStatus(d); })
@@ -94,6 +100,9 @@ export default function WhatsAppSettingsPage() {
       });
       setBusinessPhone(c.INTERAKT_BUSINESS_PHONE || '');
       setApiSecret(c.INTERAKT_API_SECRET === MASKED ? MASKED : '');
+      setWebhookSecret(c.INTERAKT_WEBHOOK_SECRET === MASKED ? MASKED : '');
+      setImageVoucherTemplate(c.WALLET_PASS_VOUCHER_TEMPLATE || '');
+      setImageVoucherLanguage(c.WALLET_PASS_VOUCHER_TEMPLATE_LANG || 'en');
       setUseWhatsAppForOtp(c.OTP_PROVIDER === 'whatsapp');
       const autoVal = (c.AUTO_SEND_WHATSAPP_PASS || '0').trim().toLowerCase();
       setAutoSendPass(autoVal === '1' || autoVal === 'true');
@@ -131,6 +140,9 @@ export default function WhatsAppSettingsPage() {
             TICKET_PASS_TEMPLATE: ticketTemplate.trim(),
             TICKET_PASS_TEMPLATE_LANG: ticketLanguage.trim() || 'en',
             INTERAKT_API_SECRET: apiSecret,
+            INTERAKT_WEBHOOK_SECRET: webhookSecret,
+            WALLET_PASS_VOUCHER_TEMPLATE: imageVoucherTemplate.trim(),
+            WALLET_PASS_VOUCHER_TEMPLATE_LANG: imageVoucherLanguage.trim() || 'en',
             INTERAKT_BUSINESS_PHONE: businessPhone,
             // Flip the OTP delivery channel together with credentials so the
             // host has one save button for the whole flow.
@@ -154,6 +166,7 @@ export default function WhatsAppSettingsPage() {
       });
       // Re-mask the field if a real secret is now stored
       if (d.config.INTERAKT_API_SECRET === MASKED) setApiSecret(MASKED);
+      if (d.config.INTERAKT_WEBHOOK_SECRET === MASKED) setWebhookSecret(MASKED);
       refreshStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
@@ -350,7 +363,7 @@ export default function WhatsAppSettingsPage() {
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
           <h2 className="text-sm font-semibold text-slate-900">Cover vouchers</h2>
-          <p className="text-xs text-slate-600">Staff can send a PDF voucher to the customer's WhatsApp number after issuing a wallet.</p>
+          <p className="text-xs text-slate-600">Send a voucher to the customer’s WhatsApp number after issuing a wallet. Automatic sends and staff resends use the attachment selected below.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="voucher-template" className="label text-xs">Approved PDF template name</label>
@@ -384,7 +397,7 @@ This is an automated update.`}</pre>
             Automatically send on wallet issue
           </label>
           <div>
-            <label htmlFor="auto-pass-format" className="label text-xs">Automatic attachment</label>
+            <label htmlFor="auto-pass-format" className="label text-xs">Voucher attachment (including resends)</label>
             <select id="auto-pass-format" className="input" value={passFormat}
               onChange={(e) => setPassFormat(e.target.value as 'image' | 'pdf')}>
               <option value="image">Image pass</option>
@@ -392,7 +405,24 @@ This is an automated update.`}</pre>
             </select>
           </div>
           {passFormat === 'image' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-3">
+              <label className="block text-sm">Approved image voucher template (with PIN)
+                <input className="input font-mono" value={imageVoucherTemplate} onChange={e => setImageVoucherTemplate(e.target.value)} placeholder="cover_issued_image" maxLength={100} />
+              </label>
+              <label className="block text-sm">Image voucher language
+                <input className="input" value={imageVoucherLanguage} onChange={e => setImageVoucherLanguage(e.target.value)} placeholder="en" maxLength={10} />
+              </label>
+              <p className="text-xs text-slate-600">Requires a separately approved IMAGE header template, no buttons, with four body values: guest name, cover amount, Cover ID with PIN, expiry in IST. The PIN stays in the guest’s message, never in the image or staff screens. A PDF template cannot be reused with an image attachment.</p>
+              <details className="text-xs text-slate-600"><summary className="cursor-pointer">Suggested image template text</summary>
+                <pre className="mt-2 whitespace-pre-wrap font-sans">{`Hi {{1}}, your cover at Akan Hyderabad is ready.
+Cover amount: ₹{{2}}
+Cover ID and PIN: {{3}}
+Valid until: {{4}}
+Show the attached QR voucher to redeem your cover. Keep your voucher and PIN private.`}</pre>
+              </details>
+              {!imageVoucherTemplate.trim() && <p className="text-sm text-amber-800">Using the legacy image template below. It does not send the guest’s PIN. Configure the approved image voucher template before switching from PDF.</p>}
+              <details className="text-xs text-slate-600"><summary className="cursor-pointer">Legacy image template</summary>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
               <div>
                 <label htmlFor="image-pass-template" className="label text-xs">Image template name</label>
                 <input id="image-pass-template" className="input font-mono text-sm" value={passTemplate}
@@ -403,9 +433,23 @@ This is an automated update.`}</pre>
                 <input id="image-pass-language" className="input text-sm" value={passTemplateLang}
                   onChange={(e) => setPassTemplateLang(e.target.value)} placeholder="en" maxLength={10} />
               </div>
+              </div></details>
             </div>
           )}
         </div>
+
+        <section className="rounded-xl border border-slate-200 p-4 space-y-3">
+          <h2 className="font-semibold">Cover delivery tracking</h2>
+          <p className="text-sm text-slate-600">In Interakt’s webhook settings, subscribe to API message Sent, Delivered, Read and Failed events at <code className="break-all">https://events.akanhyd.com/api/whatsapp/interakt/webhook</code>. Save the same webhook secret here. Availability depends on your Interakt plan.</p>
+          <label className="block text-sm">Webhook secret
+            <input className="input" type="password" autoComplete="off" value={webhookSecret} onChange={e => setWebhookSecret(e.target.value)} placeholder="Shared secret configured in Interakt" />
+          </label>
+          <p className="text-xs text-slate-600">First sends in the last 7 days, recorded after this update. Resends and historical sends are excluded. Awaiting confirmation includes accepted messages without a delivery receipt; it is not counted as delivered or failed.</p>
+          {deliveryStats === null ? <p className="text-sm">Delivery statistics unavailable.</p> : deliveryStats.length === 0 ? <p className="text-sm">No tracked first sends yet.</p> :
+            <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr><th>Format</th><th>First sends</th><th>Delivered/read</th><th>Failed</th><th>Awaiting confirmation</th></tr></thead>
+              <tbody>{deliveryStats.map(row => <tr key={row.format}><th>{row.format === 'image' ? 'Image' : 'PDF'}</th><td>{row.total}</td><td>{row.delivered}</td><td>{row.failed}</td><td>{row.pending}</td></tr>)}</tbody></table></div>}
+          <button className="text-sm underline" type="button" onClick={refreshStatus}>Refresh delivery statistics</button>
+        </section>
 
         <section className="border-t border-slate-200 pt-4 space-y-3">
           <h2 className="font-semibold">Paid admission tickets</h2>

@@ -8,7 +8,9 @@
  * DOCUMENT template (WALLET_VOUCHER_TEMPLATE). Akan's approved cover_issued
  * template takes guest, cover amount, QR/transaction ID and expiry. Other
  * document templates use guest, venue, cover amount, cover ID, wallet-view URL.
- * Manual sends select format=pdf; automatic sends use WALLET_PASS_FORMAT.
+ * Manual and automatic sends both use WALLET_PASS_FORMAT unless overridden.
+ * WALLET_PASS_VOUCHER_TEMPLATE selects an approved IMAGE template with the
+ * same four body values as cover_issued (including PIN only in the message).
  *
  * Template the venue must approve in Interakt + Meta:
  *   Name (default):  akan_cover_pass
@@ -30,12 +32,13 @@
 import { getConfig, getDb } from '@/lib/db';
 import { lookupWallet, getWalletQrCode } from '@/lib/wallet';
 import { getEvent } from '@/lib/events';
-import { signWalletPassToken, signWalletViewToken, signWalletVoucherToken, verifyWalletVoucherToken } from '@/lib/signed-url';
+import { signWalletPassToken, signWalletViewToken, signWalletVoucherToken, verifyWalletVoucherToken, verifyWalletPassToken } from '@/lib/signed-url';
 import { sendInteraktTemplate, splitPhone, isInteraktConfigured } from '@/lib/providers/whatsapp/interakt';
 import { logAudit } from '@/lib/audit';
 import { walletPinForDelivery, assertWalletPinCurrent } from '@/lib/wallet-pin-delivery';
-import { claimWalletSend, finishWalletSend, storeVoucherMedia } from './wallet-delivery-state';
+import { claimWalletSend, finishWalletSend, storeVoucherMedia, storeImageMedia } from './wallet-delivery-state';
 import { walletVoucherPdf } from './wallet-voucher-pdf';
+import { walletVoucherImage } from './wallet-voucher-image';
 
 export interface SendPassResult {
   ok: boolean;
@@ -61,7 +64,7 @@ export interface SendPassInput {
   /** Force-send even if AUTO_SEND_WHATSAPP_PASS is off. Used by the manual
    *  "Resend" button on the admin UI. */
   force?: boolean;
-  /** Manual PDF delivery; automatic sends use WALLET_PASS_FORMAT. */
+  /** Optional override; otherwise use WALLET_PASS_FORMAT for every send. */
   format?: 'image' | 'pdf';
 }
 
@@ -93,7 +96,9 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
 
   const format = input.format ?? (getConfig('WALLET_PASS_FORMAT', 'image') === 'pdf' ? 'pdf' : 'image');
   const pdfTemplate = getConfig('WALLET_VOUCHER_TEMPLATE', '').trim();
-  const isCoverIssuedTemplate = format === 'pdf' && pdfTemplate === 'cover_issued';
+  const imageVoucherTemplate = getConfig('WALLET_PASS_VOUCHER_TEMPLATE', '').trim();
+  const isImageVoucher = format === 'image' && Boolean(imageVoucherTemplate);
+  const isCoverIssuedTemplate = (format === 'pdf' && pdfTemplate === 'cover_issued') || isImageVoucher;
   if (format === 'pdf' && !pdfTemplate) {
     return { ok: false, error: 'PDF vouchers need an approved document template. Ask the host to add it in Settings → WhatsApp.' };
   }
@@ -111,7 +116,7 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
   // The approved cover_issued message promises an explicit expiry. Do not
   // invent one for legacy wallets whose expiry is missing or invalid.
   if (isCoverIssuedTemplate && (!wallet.expires_at || !Number.isFinite(wallet.expires_at))) {
-    return { ok: false, error: 'This wallet has no valid expiry date for the cover_issued template.' };
+    return { ok: false, error: 'This wallet has no valid expiry date for the cover voucher template.' };
   }
 
   // Resolve event name for the body
@@ -136,13 +141,13 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
   }
 
   const includeLinkRaw = getConfig('WALLET_PASS_TEMPLATE_INCLUDE_LINK', '1').trim().toLowerCase();
-  const includeLink = format === 'pdf' ? !isCoverIssuedTemplate : includeLinkRaw === '1' || includeLinkRaw === 'true';
+  const includeLink = isCoverIssuedTemplate ? false : format === 'pdf' || includeLinkRaw === '1' || includeLinkRaw === 'true';
   const walletOrigin = includeLink ? publicHttpsOrigin(configuredOrigin) : null;
   if (includeLink && !walletOrigin) {
     return { ok: false, error: 'This template includes a wallet link and needs a public HTTPS website. For local PDF testing, use the approved cover_issued template.' };
   }
 
-  const claim = claimWalletSend(getDb(), wallet.txn_id);
+  const claim = claimWalletSend(getDb(), wallet.txn_id, Date.now(), format);
   if (!claim.claimed) return { ok: false, retryAt: claim.status.retryAt,
     error: claim.status.state === 'sending' ? 'A voucher send is already in progress. Please wait and refresh the send status.'
       : 'A voucher was recently submitted. Please wait at least a minute and check Interakt before sending another copy.' };
@@ -153,13 +158,16 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
     // The PIN is clearly labelled in the message, never encoded into the QR/PDF URL.
     const token = format === 'pdf'
       ? signWalletVoucherToken({ txnId: input.txnId })
-      : signWalletPassToken({ txnId: input.txnId, qrCodeId });
-    const passUrl = `${mediaOrigin}/api/public/${format === 'pdf' ? 'wallet-voucher' : 'wallet-pass'}/${token}${format === 'pdf' ? '.pdf' : ''}`;
+      : signWalletPassToken({ txnId: input.txnId, qrCodeId, ttlSeconds: 48 * 60 * 60 });
+    const passUrl = `${mediaOrigin}/api/public/${format === 'pdf' ? 'wallet-voucher' : 'wallet-pass'}/${token}${format === 'pdf' ? '.pdf' : '.png'}`;
     if (format === 'pdf') {
       // Prepare the attachment before sending: Meta's later GET/HEAD requests
       // never need to generate a PDF or download the venue logo.
       const pdf = await walletVoucherPdf(wallet);
       storeVoucherMedia(getDb(), token, wallet.txn_id, verifyWalletVoucherToken(token)!.exp, pdf);
+    } else {
+      const png = await walletVoucherImage(wallet);
+      storeImageMedia(getDb(), token, wallet.txn_id, verifyWalletPassToken(token)!.exp, png);
     }
 
     // Optionally mint a wallet-view URL for the 3rd body variable. Feature
@@ -178,11 +186,11 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
     }
 
     const { countryCode, phoneNumber } = splitPhone(wallet.phone);
-    const templateName = format === 'pdf' ? pdfTemplate : getConfig('WALLET_PASS_TEMPLATE', 'akan_cover_pass').trim() || 'akan_cover_pass';
-    const languageCode = getConfig(format === 'pdf' ? 'WALLET_VOUCHER_TEMPLATE_LANG' : 'WALLET_PASS_TEMPLATE_LANG', 'en').trim() || 'en';
+    const templateName = format === 'pdf' ? pdfTemplate : isImageVoucher ? imageVoucherTemplate : getConfig('WALLET_PASS_TEMPLATE', 'akan_cover_pass').trim() || 'akan_cover_pass';
+    const languageCode = getConfig(format === 'pdf' ? 'WALLET_VOUCHER_TEMPLATE_LANG' : isImageVoucher ? 'WALLET_PASS_VOUCHER_TEMPLATE_LANG' : 'WALLET_PASS_TEMPLATE_LANG', 'en').trim() || 'en';
 
     // PINs are retrieved only on the server, after all delivery setup checks.
-    const delivery = format === 'pdf' ? await walletPinForDelivery(getDb(), wallet.txn_id, actor) : null;
+    const delivery = format === 'pdf' || isImageVoucher ? await walletPinForDelivery(getDb(), wallet.txn_id, actor) : null;
     const messageReference = delivery ? `${qrCodeId} (PIN: ${delivery.pin})` : qrCodeId;
     if (delivery) assertWalletPinCurrent(getDb(), wallet.txn_id, delivery.pinHash);
 
@@ -212,12 +220,12 @@ export async function sendWalletPassWhatsApp(input: SendPassInput): Promise<Send
       headerValues: [passUrl],
       ...(format === 'pdf' ? { fileName: 'Cover Voucher Issue.pdf' } : {}),
       bodyValues,
-      callbackData: `wallet_pass:${input.txnId}`,
+      callbackData: `wallet_pass_attempt:${claim.attemptId}`,
     });
 
     // Some provider errors echo the submitted body. Do not return or audit that
     // body when it contains a PIN, including after an uncertain network result.
-    const safeError = format === 'pdf' && !result.ok
+    const safeError = !result.ok
       ? 'WhatsApp delivery could not be confirmed. Check Interakt before retrying.'
       : result.error;
 

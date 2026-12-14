@@ -73,8 +73,8 @@ export async function generatePassImage(input: PassImageInput): Promise<Buffer> 
   const qrSvgString = await QRCode.toString(input.txnId, {
     type: 'svg',
     errorCorrectionLevel: 'M',
-    margin: 0,
-    color: { dark: INK, light: BG },
+    margin: 4,
+    color: { dark: '#000000', light: BG },
   });
   // Strip outer <svg> wrapper so we can paste the <path> inside our own svg
   const qrInner = qrSvgString
@@ -148,7 +148,7 @@ export async function generatePassImage(input: PassImageInput): Promise<Buffer> 
   <text x="${W / 2}" y="${qrY + qrSize + 100}" text-anchor="middle"
         font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"
         font-size="12" font-weight="500" fill="${MUTED}" letter-spacing="4">
-    PIN
+    COVER ID
   </text>` : ''}
 
   <!-- Guest info grid -->
@@ -176,7 +176,7 @@ export async function generatePassImage(input: PassImageInput): Promise<Buffer> 
   <text x="${W / 2}" y="${H - 42}" text-anchor="middle"
         font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"
         font-size="13" font-weight="500" fill="${MUTED}">
-    Show this at the door · No PIN required to scan
+    Show this QR to redeem cover · Keep your voucher and PIN private
   </text>
   <text x="${W / 2}" y="${H - 22}" text-anchor="middle"
         font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"

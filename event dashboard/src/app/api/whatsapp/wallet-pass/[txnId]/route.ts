@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { sendWalletPassWhatsApp, type SendPassResult } from '@/lib/whatsapp/wallet-pass-send';
 import { resolveRequestOrigin } from '@/lib/request-origin';
-import { getDb } from '@/lib/db';
+import { getConfig, getDb } from '@/lib/db';
 import { lookupWallet } from '@/lib/wallet';
 import { walletDeliveryStatus } from '@/lib/whatsapp/wallet-delivery-state';
 
@@ -16,7 +16,10 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ txnId: str
   if ('forbidden' in session) return NextResponse.json({ ok: false, message: session.message }, { status: session.status, headers });
   const wallet = lookupWallet((await ctx.params).txnId);
   if (!wallet) return NextResponse.json({ ok: false, message: 'Wallet not found.' }, { status: 404, headers });
-  return NextResponse.json({ ok: true, delivery: walletDeliveryStatus(getDb(), wallet.txn_id) }, { headers });
+  const format = getConfig('WALLET_PASS_FORMAT', 'image') === 'pdf' ? 'pdf' : 'image';
+  return NextResponse.json({ ok: true, delivery: walletDeliveryStatus(getDb(), wallet.txn_id), format,
+    pinIncluded: format === 'pdf' || Boolean(getConfig('WALLET_PASS_VOUCHER_TEMPLATE', '').trim()),
+    receiptsConfigured: Boolean(getConfig('INTERAKT_WEBHOOK_SECRET', '')) }, { headers });
 }
 
 /**
@@ -31,7 +34,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ txnId: str
  *
  * Body: { format?: 'image' | 'pdf' }. Uses the stored recipient and server-only
  * PIN. Legacy request PIN/display-ID fields are ignored; no credential is
- * accepted from or returned to staff. PINs appear only in document messages.
+ * accepted from or returned to staff. PINs appear only in the guest message.
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ txnId: string }> }) {
   const session = await requireRole(['host', 'manager', 'entry']);

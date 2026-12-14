@@ -1023,3 +1023,11 @@ Both apps had started normally. The check was corrected to accept that local
 redirect while still requiring 200 from the public HTTPS page and assets, then
 activation and all checks passed. Preserve this distinction in future health
 checks; do not disable canonical redirects to satisfy a probe.
+
+### Cover delivery receipts and prepared images — 14 December 2026 (not deployed)
+
+See [WHATSAPP_COVER_DELIVERY.md](WHATSAPP_COVER_DELIVERY.md) for the dashboard-only
+change, additive schema, image-template contract, signed Interakt delivery
+webhook, activation checks and rollback limitations. Keep live PDF selection
+until the separate IMAGE template is approved and delivery receipts are tested.
+No production configuration or data was changed during local validation.

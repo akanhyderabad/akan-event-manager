@@ -26,6 +26,8 @@ function fixture(overrides = {}) {
       walletDeliveryStatus: () => ({ state: 'not_sent', retryAt: 0, canRetry: true }),
       storeVoucherMedia: (_db, token, _id, _exp, pdf) => media.set(token, pdf),
       readVoucherMedia: (_db, token) => media.get(token),
+      storeImageMedia: (_db, token, _id, _exp, png) => media.set(token, png),
+      readImageMedia: (_db, token) => media.get(token),
     },
     'lib/db.ts': { getDb: () => null, getConfig: (key, fallback = '') => config.get(key) ?? fallback, setConfig: (key, value) => config.set(key, value), getAllConfig: () => Object.fromEntries(config) },
     'lib/wallet.ts': { lookupWallet: (id) => id === wallet.txn_id ? wallet : null,
@@ -364,4 +366,36 @@ test('phone country codes match supported customer countries', () => {
     assert.equal(split(prefix + '2025550100').countryCode, prefix);
     assert.equal(split(prefix + '2025550100').phoneNumber, '2025550100');
   }
+});
+
+test('image voucher and webhook settings are host-only, mask secrets, and require a separate image template', async () => {
+  const f = fixture({ WALLET_PASS_FORMAT: 'pdf' });
+  const route = f.load('app/api/config/route.ts');
+  const request = updates => ({ json: async () => ({ updates }) });
+  f.state.role = 'manager';
+  for (const updates of [{ INTERAKT_WEBHOOK_SECRET: 'synthetic-receipt-secret' }, { WALLET_PASS_VOUCHER_TEMPLATE: 'cover_issued_image' }]) {
+    assert.equal((await route.POST(request(updates))).status, 403);
+  }
+  f.state.role = 'host';
+  assert.equal((await route.POST(request({ WALLET_PASS_FORMAT: 'image' }))).status, 400);
+  assert.equal((await route.POST(request({ WALLET_PASS_FORMAT: 'image', WALLET_PASS_VOUCHER_TEMPLATE: 'cover_issued' }))).status, 400);
+  const response = await route.POST(request({ WALLET_PASS_FORMAT: 'image', WALLET_PASS_VOUCHER_TEMPLATE: 'cover_issued_image', INTERAKT_WEBHOOK_SECRET: 'synthetic-receipt-secret' }));
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(saved.config.INTERAKT_WEBHOOK_SECRET, '••••••••');
+  assert.equal(saved.applied.INTERAKT_WEBHOOK_SECRET, '••••••••');
+  await route.POST(request({ INTERAKT_WEBHOOK_SECRET: '••••••••' }));
+  assert.equal(f.config.get('INTERAKT_WEBHOOK_SECRET'), 'synthetic-receipt-secret');
+  assert.ok(!JSON.stringify(f.audits).includes('synthetic-receipt-secret'));
+});
+
+test('image voucher provider errors never expose PIN-bearing response details', async () => {
+  const f = fixture({ WALLET_PASS_VOUCHER_TEMPLATE: 'cover_issued_image' });
+  f.state.response = { result: false, message: 'Rejected body: 12345 (PIN: 012345)' };
+  f.state.status = 400;
+  const result = await f.send({ format: 'image' });
+  assert.equal(result.ok, false);
+  assert.ok(!JSON.stringify(result).includes(issuedPin));
+  assert.ok(!JSON.stringify(f.audits).includes(issuedPin));
+  assert.ok(!JSON.stringify(f.logs).includes(issuedPin));
 });

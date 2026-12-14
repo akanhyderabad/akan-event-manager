@@ -224,7 +224,7 @@ test('send state blocks automatic/manual overlap and rapid resends across indepe
     assert.equal(result.headers.get('cache-control'), 'private, no-store');
     const body = await result.json();
     assert.equal(body.delivery.state, 'accepted');
-    assert.deepEqual(Object.keys(body.delivery).sort(), ['canRetry', 'lastAttemptAt', 'retryAt', 'state']);
+    assert.deepEqual(Object.keys(body.delivery).sort(), ['canRetry', 'errorCode', 'lastAttemptAt', 'receiptAt', 'retryAt', 'state']);
     assert.equal(body.delivery.canRetry, false);
   }
   assert.equal(f.state.requests.length, 1, 'status reads never dispatch');
@@ -319,4 +319,164 @@ test('PDF preparation failure never rotates the PIN or submits a message', async
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM wallet_delivery_pins').get().n, 0);
   assert.equal(f.state.requests.length, 0);
   assert.equal(f.load('lib/whatsapp/wallet-delivery-state.ts').walletDeliveryStatus(f.db, id).state, 'failed');
+});
+
+test('image vouchers are prepared before submission, keep PINs private, and manual resends follow configuration', async t => {
+  const f = fixture(t); const id = f.legacy();
+  f.config.set('WALLET_PASS_FORMAT', 'image');
+  f.config.set('WALLET_PASS_VOUCHER_TEMPLATE', 'cover_issued_image');
+  const images = f.load('lib/whatsapp/wallet-voucher-image.ts');
+  const original = images.walletVoucherImage;
+  let renders = 0;
+  images.walletVoucherImage = async (...args) => { renders++; return original(...args); };
+  const route = f.load('app/api/public/wallet-pass/[token]/route.ts');
+  let firstPin;
+  f.state.beforeSend = async message => {
+    const name = message.template.headerValues[0].split('/').pop();
+    assert.ok(name.endsWith('.png'));
+    assert.equal(message.template.name, 'cover_issued_image');
+    assert.equal(message.template.fileName, undefined);
+    assert.equal(message.template.bodyValues.length, 4);
+    firstPin ??= message.template.bodyValues[2].match(/PIN: (\d+)/)[1];
+    assert.ok(message.template.bodyValues[2].endsWith(`(PIN: ${firstPin})`));
+    const ctx = { params: Promise.resolve({ token: name }) };
+    const response = await route.GET(null, ctx);
+    const head = await route.HEAD(null, ctx);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    assert.equal(head.headers.get('content-length'), response.headers.get('content-length'));
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+    const png = Buffer.from(await response.arrayBuffer());
+    const meta = await require('sharp')(png).metadata();
+    assert.equal(meta.width, 800); assert.equal(meta.height, 1200);
+    assert.ok(png.length < 300_000, 'small attachment');
+    assert.ok(!png.includes(Buffer.from(firstPin)));
+    const payload = f.load('lib/signed-url.ts').verifyWalletPassToken(name.slice(0, -4));
+    assert.equal(payload.txnId, id); assert.ok(!JSON.stringify(payload).includes(firstPin));
+  };
+  const staff = f.load('app/api/whatsapp/wallet-pass/[txnId]/route.ts');
+  const ctx = { params: Promise.resolve({ txnId: id }) };
+  const before = f.db.prepare('SELECT balance,cover_issued,entry_fee FROM wallets WHERE txn_id=?').get(id);
+  for (let i = 0; i < 2; i++) {
+    if (i) f.ageSend();
+    const response = await staff.POST(f.request({}), ctx);
+    assert.equal(response.status, 200);
+    assert.ok(!JSON.stringify(await response.json()).includes(firstPin));
+    assert.equal(renders, i + 1, 'GET/HEAD must not render the attachment again');
+  }
+  const status = await (await staff.GET(null, ctx)).json();
+  assert.equal(status.format, 'image'); assert.equal(status.pinIncluded, true);
+  assert.deepEqual(f.db.prepare('SELECT balance,cover_issued,entry_fee FROM wallets WHERE txn_id=?').get(id), before);
+  assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM audit_log').all()).includes(firstPin));
+  const name = f.state.requests[0].template.headerValues[0].split('/').pop();
+  f.db.prepare("UPDATE wallets SET status='voided'").run();
+  assert.equal((await route.GET(null, { params: Promise.resolve({ token: name }) })).status, 410);
+  f.db.prepare("UPDATE wallets SET status='active',expires_at=?").run(Date.now() - 1);
+  assert.equal((await route.HEAD(null, { params: Promise.resolve({ token: name }) })).status, 410);
+});
+
+test('image preparation failure never replaces the PIN or contacts Interakt; missing snapshots never regenerate', async t => {
+  const f = fixture(t); const id = f.legacy();
+  f.config.set('WALLET_PASS_FORMAT', 'image'); f.config.set('WALLET_PASS_VOUCHER_TEMPLATE', 'cover_issued_image');
+  const images = f.load('lib/whatsapp/wallet-voucher-image.ts');
+  images.walletVoucherImage = async () => { throw new Error('Synthetic renderer failure'); };
+  const send = f.load('lib/whatsapp/wallet-pass-send.ts').sendWalletPassWhatsApp;
+  await assert.rejects(send({ txnId: id, origin: 'https://venue.example', force: true }));
+  assert.equal(f.state.requests.length, 0);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM wallet_delivery_pins').get().n, 0);
+  const token = f.load('lib/signed-url.ts').signWalletPassToken({ txnId: id });
+  const route = f.load('app/api/public/wallet-pass/[token]/route.ts');
+  assert.equal((await route.GET(null, { params: Promise.resolve({ token: `${token}.png` }) })).status, 404);
+});
+
+function signedWebhook(body, secret = 'synthetic-webhook-key', headers = {}) {
+  const raw = typeof body === 'string' ? body : JSON.stringify(body);
+  return new Request('https://venue.example/api/whatsapp/interakt/webhook', { method: 'POST', body: raw,
+    headers: { 'Content-Type': 'application/json', 'Interakt-Signature': `sha256=${require('crypto').createHmac('sha256', secret).update(raw).digest('hex')}`, ...headers } });
+}
+function receipt(attempt, type = 'delivered', messageId = 'synthetic-accepted', code = null) {
+  return { type: `message_api_${type}`, data: { message: { id: messageId,
+    channel_error_code: code, channel_failure_reason: 'Sensitive message PIN: 012345', raw_template: 'private',
+    meta_data: { source: 'PublicInterakt', source_data: { callback_data: `wallet_pass_attempt:${attempt}` } } } } };
+}
+
+test('webhook requires a configured secret, verifies exact raw bytes and bounds request size', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const sends = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  const attempt = sends.claimWalletSend(f.db, id).attemptId;
+  const route = f.load('app/api/whatsapp/interakt/webhook/route.ts');
+  assert.equal((await route.POST(signedWebhook(receipt(attempt)))).status, 503);
+  f.config.set('INTERAKT_WEBHOOK_SECRET', 'synthetic-webhook-key');
+  assert.equal((await route.POST(signedWebhook(receipt(attempt), 'wrong-key'))).status, 401);
+  assert.equal((await route.POST(signedWebhook(receipt(attempt), undefined, { 'Interakt-Signature': '' }))).status, 401);
+  assert.equal((await route.POST(signedWebhook('{'))).status, 400);
+  assert.equal((await route.POST(signedWebhook('x'.repeat(256001)))).status, 413);
+  const body = receipt(attempt);
+  const req = signedWebhook(body);
+  assert.equal((await route.POST(new Request(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(body) + ' ' }))).status, 401);
+  assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'sending');
+  assert.equal(f.state.requests.length, 0);
+});
+
+test('fast, duplicate and out-of-order receipts preserve confirmed delivery without exposing message content', async t => {
+  const f = fixture(t); const id = f.legacy();
+  f.config.set('INTERAKT_WEBHOOK_SECRET', 'synthetic-webhook-key');
+  const webhook = f.load('app/api/whatsapp/interakt/webhook/route.ts');
+  const sends = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  let attempt;
+  f.state.beforeSend = async message => {
+    attempt = message.callbackData.split(':')[1];
+    assert.equal((await webhook.POST(signedWebhook(receipt(attempt)))).status, 200);
+    assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'delivered');
+  };
+  await f.send(id);
+  assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'delivered', 'send response cannot overwrite webhook');
+  for (const state of ['sent', 'failed', 'delivered', 'read', 'failed']) {
+    await webhook.POST(signedWebhook(receipt(attempt, state, 'synthetic-accepted', '131053')));
+  }
+  assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'read');
+  assert.equal(sends.walletDeliveryStatus(f.db, id).errorCode, null);
+  assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM wallet_whatsapp_attempts').all()).includes('012345'));
+  assert.equal(f.state.requests.length, 1, 'callbacks never send or retry');
+});
+
+test('old or mismatched receipts cannot overwrite a retry and first-send statistics exclude resends', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const sends = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  const first = sends.claimWalletSend(f.db, id, Date.now(), 'pdf').attemptId;
+  sends.finishWalletSend(f.db, id, first, 'accepted', 'first-message');
+  assert.equal(sends.recordWalletReceipt(f.db, { attemptId: first, messageId: 'other-message', state: 'read', errorCode: null }), false);
+  assert.equal(sends.recordWalletReceipt(f.db, { messageId: 'unknown', state: 'delivered', errorCode: null }), false);
+  sends.recordWalletReceipt(f.db, { messageId: 'first-message', state: 'failed', errorCode: '131053' });
+  assert.equal(sends.walletDeliveryStatus(f.db, id).errorCode, '131053');
+  f.ageSend();
+  const second = sends.claimWalletSend(f.db, id, Date.now(), 'image').attemptId;
+  sends.finishWalletSend(f.db, id, second, 'accepted', 'second-message');
+  sends.recordWalletReceipt(f.db, { attemptId: first, messageId: 'first-message', state: 'delivered', errorCode: null });
+  assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'accepted');
+  sends.recordWalletReceipt(f.db, { messageId: 'second-message', state: 'read', errorCode: null });
+  const stats = sends.walletDeliverySummary(f.db).formats;
+  assert.equal(stats.length, 1); assert.equal(stats[0].format, 'pdf');
+  assert.equal(stats[0].total, 1); assert.equal(stats[0].delivered, 1); assert.equal(stats[0].failed, 0);
+  assert.equal(f.state.requests.length, 0);
+  const route = f.load('app/api/settings/whatsapp/cover-delivery/route.ts');
+  for (const role of [null, 'manager', 'entry', 'cashier', 'captain']) {
+    f.state.role = role; assert.equal((await route.GET()).status, role ? 403 : 401);
+  }
+  f.state.role = 'host'; assert.equal((await route.GET()).status, 200);
+});
+
+test('unknown webhook types and unsafe error values are ignored; migrated attempts preserve status', async t => {
+  const f = fixture(t); const id = f.legacy();
+  const sends = f.load('lib/whatsapp/wallet-delivery-state.ts');
+  const parser = f.load('lib/whatsapp/interakt-receipt.ts');
+  assert.equal(parser.parseInteraktReceipt({ type: '__proto__', data: { message: { id: 'abc' } } }), null);
+  assert.equal(parser.parseInteraktReceipt({ type: 'message_received' }), null);
+  const parsed = parser.parseInteraktReceipt(receipt(undefined, 'failed', 'abc', 'PIN: 012345'));
+  assert.equal(parsed.errorCode, null);
+  f.db.prepare("INSERT INTO wallet_whatsapp_sends (txn_id,attempt_id,state,started_at,message_id) VALUES (?, 'old-attempt','accepted',?,'old-message')").run(id, Date.now());
+  sends.initWalletDeliverySchema(f.db); sends.initWalletDeliverySchema(f.db);
+  sends.recordWalletReceipt(f.db, { messageId: 'old-message', state: 'delivered', errorCode: null });
+  assert.equal(sends.walletDeliveryStatus(f.db, id).state, 'delivered');
+  assert.equal(sends.walletDeliverySummary(f.db).formats.length, 0, 'migrated send is not a known first attempt');
 });

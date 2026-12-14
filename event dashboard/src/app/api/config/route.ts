@@ -25,6 +25,7 @@ const EDITABLE_KEYS = new Set([
   'TNC_TEXT',
   // WhatsApp / Interakt (host-only sub-page)
   'INTERAKT_API_SECRET',
+  'INTERAKT_WEBHOOK_SECRET',
   'INTERAKT_BUSINESS_PHONE',
   'OTP_PROVIDER',           // 'console' (dev) | 'whatsapp' (production via Interakt) | 'email'
   'WHATSAPP_OTP_TEMPLATE',  // approved template slug, defaults to 'akan_login_otp'
@@ -43,6 +44,8 @@ const EDITABLE_KEYS = new Set([
   'TICKET_PASS_TEMPLATE_LANG',
   'WALLET_PASS_TEMPLATE',
   'WALLET_PASS_TEMPLATE_LANG',
+  'WALLET_PASS_VOUCHER_TEMPLATE',
+  'WALLET_PASS_VOUCHER_TEMPLATE_LANG',
   'WALLET_PASS_FORMAT',
   'WALLET_VOUCHER_TEMPLATE',
   'WALLET_VOUCHER_TEMPLATE_LANG',
@@ -85,6 +88,7 @@ const EDITABLE_KEYS = new Set([
 const SENSITIVE_KEYS = new Set([
   'SESSION_SECRET',
   'INTERAKT_API_SECRET',
+  'INTERAKT_WEBHOOK_SECRET',
   'RESERVEGO_WEBHOOK_SECRET',
   'META_CAPI_ACCESS_TOKEN',
   'INTERNAL_TOKEN_SECRET',  // HMAC key for signed URLs — never exposed
@@ -137,6 +141,18 @@ export async function POST(req: NextRequest) {
   // Reject the entire request before any writes, including mixed batches.
   if (session.role !== 'host' && Object.keys(updates).some((key) => HOST_ONLY_KEYS.has(key))) {
     return NextResponse.json({ ok: false, message: 'Only the host can change integration settings.' }, { status: 403, headers: PRIVATE_HEADERS });
+  }
+
+  if (Object.keys(updates).some(key => key.startsWith('WALLET_PASS_'))) {
+    const imageTemplate = String(updates.WALLET_PASS_VOUCHER_TEMPLATE ?? getConfig('WALLET_PASS_VOUCHER_TEMPLATE', '')).trim();
+    const language = String(updates.WALLET_PASS_VOUCHER_TEMPLATE_LANG ?? getConfig('WALLET_PASS_VOUCHER_TEMPLATE_LANG', 'en')).trim();
+    const pdfTemplate = String(updates.WALLET_VOUCHER_TEMPLATE ?? getConfig('WALLET_VOUCHER_TEMPLATE', '')).trim();
+    const format = String(updates.WALLET_PASS_FORMAT ?? getConfig('WALLET_PASS_FORMAT', 'image'));
+    if (!['image', 'pdf'].includes(format) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language) ||
+      (imageTemplate && (!/^[a-z0-9_]{1,100}$/.test(imageTemplate) || imageTemplate === pdfTemplate || imageTemplate === 'cover_issued')) ||
+      (format === 'image' && getConfig('WALLET_PASS_FORMAT', 'image') === 'pdf' && !imageTemplate)) {
+      return NextResponse.json({ ok: false, message: 'Switching to images needs a separately approved image voucher template with a valid language. Keep PDF selected until approval.' }, { status: 400, headers: PRIVATE_HEADERS });
+    }
   }
 
   if (Object.keys(updates).some(key => key === 'AUTO_SEND_WHATSAPP_TICKET' || key.startsWith('TICKET_PASS_'))) {
