@@ -1024,10 +1024,48 @@ redirect while still requiring 200 from the public HTTPS page and assets, then
 activation and all checks passed. Preserve this distinction in future health
 checks; do not disable canonical redirects to satisfy a probe.
 
-### Cover delivery receipts and prepared images — 14 December 2026 (not deployed)
+### Cover delivery receipts and prepared images — 14 December 2026
 
 See [WHATSAPP_COVER_DELIVERY.md](WHATSAPP_COVER_DELIVERY.md) for the dashboard-only
 change, additive schema, image-template contract, signed Interakt delivery
 webhook, activation checks and rollback limitations. Keep live PDF selection
 until the separate IMAGE template is approved and delivery receipts are tested.
 No production configuration or data was changed during local validation.
+
+### Voucher delivery and expired booking holds release — 14 December 2026
+
+Deployed source `9f42cc39785d96f986e9573ca5985ab78fa66637` at **16:22:36 IST**.
+Both apps now use `releases/delivery-hold-20261214-9f42cc3` under their existing
+`app/` and `public-app/` directories. Both rollback targets are
+`releases/reservation-20261212-e67d77f`. Shared data, PIN key, environment, systemd
+units, ports and public asset prefix are preserved. Uncommitted ReserveGo lookup
+changes were excluded from the release.
+
+Only the committed changes were overlaid after matching prior live source and
+dependency files. Both production builds passed on Linux/Node 20, with **57
+dashboard tests and 23 public tests** passing. Consistent pre-stage and fresh
+pre-activation backups, private PIN-key/env copies, migration validation,
+test/build logs and `release.json` are under
+`/root/akan-nye-backups/20261214-delivery-hold-9f42cc3`.
+
+The additive delivery migration was checked twice on a private backup before
+activation. Live integrity, existing PIN hashes, all config values, runtime
+WhatsApp worker settings and env files were verified after activation. The PDF
+format remains selected. Connecting Interakt delivery callbacks and approving
+an IMAGE-header template remain separate setup steps; this release does not
+claim improved handset delivery rates.
+
+Browser verification reproduced the expired hold before deployment, then
+confirmed that Book now replaced View your booking and opened a fresh ticket
+selection after deployment. The History voucher panel displays provider
+acceptance separately from delivery and keeps PINs hidden. No live booking,
+payment, wallet or guest message was created for verification. Public pages,
+both new client assets, protected APIs and invalid media-token rejection passed;
+the post-activation application error scan was clear.
+
+The first activation safely rolled back because its image-token health check
+expected 401, while the image route intentionally returns 404 for invalid links.
+The check was corrected to require 404 for image links and 401 for PDF links;
+the retry passed. No application code was changed for this probe correction.
+Roll back code only, retaining live data/key and the additive tables. Review
+the prepared-image compatibility warning above before any future rollback.
