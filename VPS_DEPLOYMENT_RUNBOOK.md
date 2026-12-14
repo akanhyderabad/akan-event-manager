@@ -1069,3 +1069,34 @@ The check was corrected to require 404 for image links and 401 for PDF links;
 the retry passed. No application code was changed for this probe correction.
 Roll back code only, retaining live data/key and the additive tables. Review
 the prepared-image compatibility warning above before any future rollback.
+
+### Public WhatsApp support button — 14 December 2026
+
+Deployed source `2d7a1db50a9fdfea2d92cf8e261f29b8846cba4e` at **18:44:18 IST**.
+The public app now uses
+`public-app/releases/whatsapp-support-20261214-2d7a1db` under
+`/home/events.akanhyd.com`. Its rollback target is
+`public-app/releases/delivery-hold-20261214-9f42cc3`. The dashboard remains on
+`app/releases/delivery-hold-20261214-9f42cc3`; its service was not restarted.
+
+The floating support link opens WhatsApp for `+91 77026 20022` with a prefilled
+event/booking enquiry. It appears across the public website, clears mobile
+booking bars and hides while booking or artist dialogs are open. No message is
+sent until the visitor submits it in WhatsApp.
+
+The four committed public files were overlaid after verifying prior live source
+and unchanged dependencies. Local TypeScript, focused component/layout lint,
+production build and desktop/mobile browser checks passed. The Linux/Node 20
+production build passed before switching the public release. Live homepage,
+NYE and Christmas event pages returned 200 with the correct support link and
+CSS; the `/_publicapp` asset prefix was preserved. Chrome verified the rendered
+NYE button, number and prefilled message. Both services are active and the
+post-activation public application error scan was clear.
+
+A consistent pre-stage SQLite backup, private PIN-key/env copies, build log and
+`release.json` are under
+`/root/akan-nye-backups/20261214-whatsapp-support-2d7a1db`. No schema, dependency,
+environment, payment or messaging configuration changes were required. No live
+booking, payment, wallet or guest message was created for verification.
+Uncommitted ReserveGo changes were excluded. Roll back only the public release
+symlink and restart `events-public.service`; retain live data and the PIN key.
