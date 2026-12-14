@@ -7,7 +7,7 @@ import { couponSelectionKey, currentCouponQuote } from '@/lib/ticket-coupons';
 import { displayTicketProducts } from '@/lib/ticket-sales';
 import { trackWebVisit } from '@/lib/web-analytics';
 import { trackTicketView, trackTicketCart, trackTicketCheckout, trackTicketPurchase } from '@/lib/ticket-marketing';
-import { normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
+import { canRestartTicketBooking, hasExpiredUnpaidHold, normalizePhone, prepareTicketPayment, reconcileTicketReceipt } from '@/lib/ticket-checkout';
 import { foodInclusions, guideForProduct, standingAreaNote, type BeveragePackageId } from '@/lib/nye-guest-guide';
 import { BeverageGuide, guestGuidePath, PackageInfo, VenueGuide, VenueLayout } from '@/components/NewYearGuestGuide';
 
@@ -132,6 +132,8 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   }, [applyReceipt]);
   const receiptStatus = receipt?.status;
   const hasCheckout = !!checkout;
+  const expiredHold = !!checkout && hasExpiredUnpaidHold(receipt);
+  const hasCurrentBooking = !!checkout && !expiredHold;
   useEffect(() => {
     if (!checkout || recovering || (receiptStatus && ['confirmed', 'attention', 'refunded'].includes(receiptStatus))) return;
     let tries = 0;
@@ -140,6 +142,23 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
       void refreshStatus(checkout.token).catch(() => {});
     }, 4000);
     return () => clearInterval(timer);
+  }, [checkout, recovering, receiptStatus, refreshStatus]);
+  useEffect(() => {
+    if (!checkout || recovering || (receiptStatus && ['confirmed', 'attention', 'refunded', 'expired'].includes(receiptStatus))) return;
+    const token = checkout.token;
+    const refresh = () => { void refreshStatus(token).catch(() => {}); };
+    // The short payment poll can finish before the 15-minute hold does. Recheck
+    // with the server at expiry and when the customer returns to this tab.
+    const timer = Number.isFinite(checkout.expiresAt)
+      ? setTimeout(refresh, Math.min(2_147_483_647, Math.max(0, checkout.expiresAt - Date.now()) + 250)) : null;
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [checkout, recovering, receiptStatus, refreshStatus]);
   useEffect(() => {
     if (!isOpen) return;
@@ -246,17 +265,23 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
     try {
       // Reconcile an expired hold first, in case a late payment has arrived.
       const current = checkout ? await refreshStatus(checkout.token) : null;
-      if (current && !['confirmed', 'refunded', 'expired'].includes(current.status)) return;
-      if (current && receipt?.status !== current.status) return;
+      if (current && !canRestartTicketBooking(receipt, current)) return;
       const d = await request('catalog');
       setCatalog(d.catalog); activeToken.current = null; receiptRef.current = null; setCheckout(null); setReceipt(null);
       clearCoupon(); setCouponCode('');
-      setAccepted(false); setQuantities({}); setStep('tickets'); checkoutRequest.current = null; checkoutTracked.current = '';
+      setAccepted(false); setFieldErrors({}); setQuantities({}); setStep('tickets'); checkoutRequest.current = null; checkoutTracked.current = '';
       try { localStorage.removeItem(storageKey); } catch {}
+      trackWebVisit('new-year', 'cart_open', d.catalog.mode);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh availability.'); }
     finally { finishPaymentAction(); }
   }
-  function chooseExperience(kind?: 'ticket' | 'table') { if (!checkout) trackWebVisit('new-year', 'cart_open', catalog.mode); if (kind) setCategory(kind); setIsOpen(true); }
+  function chooseExperience(kind?: 'ticket' | 'table') {
+    if (recovering || inFlight.current) return;
+    if (kind) setCategory(kind);
+    setIsOpen(true);
+    if (expiredHold) { void newBooking(); return; }
+    if (!checkout) trackWebVisit('new-year', 'cart_open', catalog.mode);
+  }
   function clearCoupon(message = '') {
     couponRequest.current += 1; setCouponQuote(null); setCouponBusy(false); setCouponError(message);
   }
@@ -290,11 +315,12 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
   }
   const date = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const shortDate = new Date(catalog.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  const bookingLabel = recovering ? 'Checking your booking…' : checkout ? 'View your booking' : 'Book tickets & tables';
-  const visibleTotal = receipt?.totalPaise ?? checkout?.amount ?? total;
+  const bookingLabel = recovering ? 'Checking your booking…' : hasCurrentBooking ? 'View your booking' : 'Book now';
+  const showSelection = !expiredHold && packages > 0;
+  const visibleTotal = hasCurrentBooking ? receipt?.totalPaise ?? checkout?.amount ?? total : total;
   return <main className="nye">
     <div inert={isOpen || undefined}>
-      <nav className="nye-nav"><Link href="/" className="nye-brand" aria-label="AKAN events home"><Image src="/assets/Akan logo.svg" alt="AKAN" width={96} height={147} unoptimized loading="eager" /></Link><button type="button" className="nye-text-button" disabled={recovering} onClick={() => chooseExperience()}>{checkout ? 'Your booking ↗' : 'Tickets & tables ↗'}</button></nav>
+      <nav className="nye-nav"><Link href="/" className="nye-brand" aria-label="AKAN events home"><Image src="/assets/Akan logo.svg" alt="AKAN" width={96} height={147} unoptimized loading="eager" /></Link><button type="button" className="nye-text-button" disabled={recovering} onClick={() => chooseExperience()}>{hasCurrentBooking ? 'Your booking ↗' : 'Tickets & tables ↗'}</button></nav>
       {catalog.mode === 'test' && <div className="nye-test">Test booking preview · Payments and passes in test mode are not valid for entry.</div>}
       <section className="nye-hero"><div className="nye-hero-copy"><p className="nye-kicker">The final night. The first memory.</p><h1>{catalog.title}<span>{catalog.artist}</span></h1><p className="nye-intro">{catalog.description}</p><p className="nye-food-highlight"><strong>Unlimited food included</strong><span>{foodInclusions}</span></p><div className="nye-date">{date} IST<span>{catalog.venue}</span></div><button className="nye-button" disabled={recovering} onClick={() => chooseExperience()}>{bookingLabel} ↗</button><p className="nye-caption">31.12.2026 / Welcome 2027</p></div><div className="nye-poster"><Image src="/assets/new-year-2026-poster.png" width={1080} height={1350} unoptimized alt={`${catalog.artist} performing live at AKAN for NYE Revelry, 31 December 2026`} priority sizes="(max-width: 800px) 100vw, 46vw" /></div></section>
       <div className="nye-divider">LIVE MUSIC <span>✦</span> THE COUNTDOWN <span>✦</span> A NIGHT AT AKAN</div>
@@ -312,7 +338,9 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
             <div className="nye-product-pricing"><div className="nye-price-row"><strong>{money(p.pricePaise)}</strong></div><span>{p.kind === 'table' ? 'Per group package' : 'Per ticket'}{catalog.taxMode === 'inclusive' ? ' · All taxes included' : ''}</span></div>
           </article>)}</div>
           {kind === 'table' && <p className="nye-caption">A, B and C tables include chairs for half the guest capacity shown.</p>}
-          <div className="nye-preview-actions"><button className="nye-secondary" disabled={recovering} onClick={() => chooseExperience(kind)}>{checkout ? 'View your booking' : kind === 'ticket' ? 'Choose tickets →' : 'Choose a table or sofa →'}</button></div>
+          <div className="nye-preview-actions"><button className="nye-secondary" disabled={recovering || busy} onClick={() => chooseExperience(kind)}>{hasCurrentBooking ? 'View your booking' : expiredHold ? 'Book now →' : kind === 'ticket' ? 'Choose tickets →' : 'Choose a table or sofa →'}</button>
+            {expiredHold && <button className="nye-text-button" disabled={busy} onClick={() => setIsOpen(true)}>Already paid? Check previous payment</button>}
+          </div>
         </div>)}
       </section>
       <section id="beverages" className="nye-guide-section nye-beverages" aria-labelledby="nye-beverage-title">
@@ -321,7 +349,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
       </section>
       <VenueGuide />
       <section id="policies" className="nye-policies"><div><p className="nye-kicker">Know before you go</p><h2>The details.</h2></div><div>{[['Package inclusions', catalog.inclusions], ['Entry terms', catalog.terms], ['Cancellation & refunds', catalog.cancellationPolicy]].map(([title, body]) => <details key={title} open><summary>{title}</summary><p>{body || 'Details will be confirmed before bookings open.'}</p></details>)}{catalog.supportPhone && <p>Need a hand? <a href={`tel:${catalog.supportPhone}`}>Call AKAN {catalog.supportPhone}</a></p>}</div></section><footer className="nye-footer"><span>AKAN / HYDERABAD</span><Link href="/">All events ↗</Link></footer>
-      {!isOpen && <div className="nye-mobile-book"><div><span>{checkout || packages ? 'Your booking' : 'Starting from'}</span><strong>{money(checkout || packages ? visibleTotal : Number.isFinite(startingPrice) ? startingPrice : 0)}</strong></div><button className="nye-button" disabled={recovering} onClick={() => chooseExperience()}>{recovering ? 'Please wait…' : checkout ? 'View booking' : packages ? 'Continue booking' : 'Book now →'}</button></div>}
+      {!isOpen && <div className="nye-mobile-book"><div><span>{hasCurrentBooking || showSelection ? 'Your booking' : 'Starting from'}</span><strong>{money(hasCurrentBooking || showSelection ? visibleTotal : Number.isFinite(startingPrice) ? startingPrice : 0)}</strong></div><button className="nye-button" disabled={recovering || busy} onClick={() => chooseExperience()}>{recovering ? 'Please wait…' : hasCurrentBooking ? 'View booking' : showSelection ? 'Continue booking' : 'Book now →'}</button></div>}
     </div>
     {isOpen && !gatewayOpen && <div className="nye-modal-backdrop" onClick={e => { if (e.target === e.currentTarget && !inFlight.current) setIsOpen(false); }}>
       <div className="nye-modal" ref={panel} role="dialog" aria-modal="true" aria-labelledby="nye-dialog-title" aria-busy={busy}>
@@ -346,7 +374,7 @@ export default function NewYearBooking({ initialCatalog }: { initialCatalog: Tic
               {receipt.status === 'attention'  && <p>Your payment arrived after availability or event validity changed. A pass has not been issued. Contact <a href={`tel:${receipt.event.supportPhone}`}>{receipt.event.supportPhone}</a> with your booking reference.</p>}
               {['pending', 'expired', 'creating'].includes(receipt.status) && <><p>{receipt.status === 'pending' ? `Your selection is held until ${new Date(receipt.expiresAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })} IST. ` : ''}Already paid? Check your payment status. Confirmation can take a little time.</p><div className="nye-status-actions"><button className="nye-secondary" disabled={busy} onClick={() => void checkPayment()}>{busy ? 'Checking…' : 'Check payment status'}</button>{receipt.status === 'pending' && <button className="nye-button" disabled={busy} onClick={() => void checkPayment(true)}>Continue payment →</button>}</div></>}
               <BookingTerms event={receipt.event} />
-              {['confirmed', 'refunded', 'expired'].includes(receipt.status) && <button className="nye-secondary" disabled={busy} onClick={() => void newBooking()}>Start another booking</button>}
+              {(expiredHold || ['confirmed', 'refunded'].includes(receipt.status)) && <button className={expiredHold ? 'nye-button' : 'nye-secondary'} disabled={busy} onClick={() => void newBooking()}>{expiredHold ? 'Book now →' : 'Start another booking'}</button>}
             </>}
           </section></div>
         </> : <form className="nye-modal-form" noValidate onSubmit={book}>

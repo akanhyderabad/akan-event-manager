@@ -119,3 +119,50 @@ test('receipt reconciliation accepts a new booking and valid forward progress', 
   const refunded = receipt('refunded');
   assert.equal(reconcileTicketReceipt(confirmed, refunded), refunded);
 });
+
+const { hasExpiredUnpaidHold, canRestartTicketBooking } = loaded.exports;
+
+test('an expired unpaid hold allows Book now; active, paid and unknown bookings remain viewable', () => {
+  assert.equal(hasExpiredUnpaidHold(receipt('expired')), true);
+  assert.equal(hasExpiredUnpaidHold(null), false);
+  for (const status of ['creating', 'pending', 'confirmed', 'attention', 'refunded', 'unknown']) {
+    assert.equal(hasExpiredUnpaidHold(receipt(status, { expiresAt: 0 })), false, status);
+  }
+  assert.equal(hasExpiredUnpaidHold(receipt('expired', { paidAt: 1000 })), false);
+  assert.equal(hasExpiredUnpaidHold(receipt('expired', { paidAt: 0 })), false);
+  assert.equal(hasExpiredUnpaidHold(receipt('expired', { paymentId: 'pay_synthetic' })), false);
+  assert.equal(hasExpiredUnpaidHold(receipt('expired', { paidAt: undefined })), false);
+});
+
+test('rechecking an expired hold permits a fresh selection only if it remains unpaid and expired', () => {
+  const expired = receipt('expired');
+  assert.equal(canRestartTicketBooking(expired, receipt('expired')), true);
+  for (const status of ['confirmed', 'attention', 'refunded', 'pending', 'creating']) {
+    assert.equal(canRestartTicketBooking(expired, receipt(status)), false, `late ${status} must be shown first`);
+  }
+  assert.equal(canRestartTicketBooking(expired, receipt('expired', { paymentId: 'pay_late' })), false);
+  assert.equal(canRestartTicketBooking(expired, receipt('expired', { id: 'NYE-DIFFERENT' })), false);
+  assert.equal(canRestartTicketBooking(null, expired), false);
+});
+
+test('confirmed and refunded guests can still explicitly choose Start another booking', () => {
+  for (const status of ['confirmed', 'refunded']) {
+    assert.equal(canRestartTicketBooking(receipt(status), receipt(status)), true);
+  }
+  assert.equal(canRestartTicketBooking(receipt('attention'), receipt('attention')), false);
+});
+
+test('a stale pending response cannot restore View your booking after hold expiry, but a late payment remains visible', () => {
+  const expired = receipt('expired');
+  for (const status of ['creating', 'pending']) {
+    const result = reconcileTicketReceipt(expired, receipt(status));
+    assert.equal(result, expired);
+    assert.equal(hasExpiredUnpaidHold(result), true);
+  }
+  for (const status of ['confirmed', 'attention', 'refunded']) {
+    const incoming = receipt(status);
+    const result = reconcileTicketReceipt(expired, incoming);
+    assert.equal(result, incoming);
+    assert.equal(hasExpiredUnpaidHold(result), false);
+  }
+});

@@ -282,3 +282,26 @@ The public tracking proxy accepts repeated identical origins only, rejects mixed
 origins, and forwards one validated origin to the dashboard. Verify tracking
 through the real HTTPS domain as well as loopback when releasing changes; direct
 loopback requests do not reproduce this header behavior.
+
+## Expired booking recovery — 14 December 2026
+
+The landing-page buttons now use the server-confirmed receipt status instead of
+merely checking whether a checkout token is saved in the browser. An expired
+hold with no recorded payment shows **Book now**, including the standing/table
+sections and mobile booking bar. The expired receipt also has a Book now action.
+
+Starting again rechecks the old receipt before refreshing availability and
+clearing the old checkout, quantities, coupon, terms acceptance and request key.
+A late confirmed payment, payment needing attention, changed status or failed
+status request keeps the existing booking visible. Customers can separately
+choose **Already paid? Check previous payment** before starting over. Confirmed
+and refunded bookings remain accessible with their existing explicit action to
+start another booking.
+
+The page rechecks status at the hold deadline and on tab return, even after the
+short payment polling window ends. A delayed pending response cannot overwrite
+an expired receipt; later paid confirmations still take priority. There is no
+payment, inventory or database migration in this public-app-only fix.
+
+Regression coverage is in `scripts/ticket-checkout.test.cjs`; also run the coupon
+and ticket-marketing tests. Deployment must preserve `ASSET_PREFIX=/_publicapp`.
