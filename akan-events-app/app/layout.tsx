@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import WhatsAppSupport from "@/components/WhatsAppSupport";
 import "./globals.css";
 
 // Marketing tags. GTM is loaded inline near the top of <head> so it starts as
@@ -71,6 +72,7 @@ export default function RootLayout({
           />
         </noscript>
         {children}
+        <WhatsAppSupport />
         <noscript>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

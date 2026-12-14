@@ -1,0 +1,61 @@
+.button {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 12px 20px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 999px;
+  background: #107c41;
+  color: #fff;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 24%);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.button:hover {
+  background: #086533;
+}
+
+.button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #107c41;
+}
+
+/* Keep the support link clear of the event page's mobile purchase controls. */
+:global(body:has(.event-mobile-book)) .button {
+  bottom: calc(116px + env(safe-area-inset-bottom));
+}
+
+/* Background links should not compete with booking or artist dialogs. */
+:global(body:has([aria-modal='true'], [data-support-overlay='open'])) .button {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .button {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    width: 56px;
+    height: 56px;
+    padding: 12px;
+  }
+
+  .label {
+    display: none;
+  }
+
+  :global(body:has(.nye-mobile-book, .event-mobile-book)) .button {
+    bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+}

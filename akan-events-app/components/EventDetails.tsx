@@ -800,7 +800,7 @@ function BookingModal({
     : { width: step === 5 ? 760 : 560, maxWidth: '96vw', background: T.surface, borderRadius: 20, border: `1px solid ${T.hairline}`, transform: open ? 'translateY(0) scale(1)' : 'translateY(20px) scale(0.97)', transition: 'transform 0.26s cubic-bezier(0.32,0.72,0,1)', maxHeight: '92%', overflow: 'auto', paddingBottom: 28, boxShadow: '0 20px 45px -20px rgba(0,0,0,0.55)', willChange: 'transform', contain: 'layout paint' };
 
   return (
-    <div style={overlayStyle} onClick={handleCloseModal}>
+    <div style={overlayStyle} onClick={handleCloseModal} data-support-overlay={open ? 'open' : undefined}>
       <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
 
         {/* Drag handle (mobile) */}
@@ -1047,6 +1047,7 @@ function ArtistDetailsModal({
   return (
     <div
       onClick={onClose}
+      data-support-overlay={open ? 'open' : undefined}
       style={{
         position: 'fixed',
         inset: 0,
@@ -1333,6 +1334,7 @@ function MobileStickyBar({ onReserveClick, tablesLeft, event, theme, canReserve,
 
   return (
     <div
+      className="event-mobile-book"
       style={{
         position: 'fixed',
         bottom: 0,
