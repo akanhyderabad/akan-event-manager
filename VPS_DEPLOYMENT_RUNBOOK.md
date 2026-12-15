@@ -1100,3 +1100,26 @@ environment, payment or messaging configuration changes were required. No live
 booking, payment, wallet or guest message was created for verification.
 Uncommitted ReserveGo changes were excluded. Roll back only the public release
 symlink and restart `events-public.service`; retain live data and the PIN key.
+
+### New Year abandoned carts — 15 December 2026
+
+At **09:20:48 IST** the dashboard moved to
+`/home/events.akanhyd.com/app/releases/abandoned-20261215-bfb73fb` from
+`app/releases/delivery-hold-20261214-9f42cc3`. Source
+`bfb73fbfb44881733d23efd9a7ae6d73c3dc13b2` changed four dashboard files.
+The public app stayed on `public-app/releases/whatsapp-support-20261214-2d7a1db`.
+Only the dashboard service restarted. Checkout, dependencies, environment,
+worker settings, shared data and the PIN key were preserved. No migration
+or change to guest data collection was needed.
+
+The configured Node 20 build and all 37 ticketing tests passed with isolated
+data. The pre-stage and pre-activation SQLite backups passed integrity checks.
+Private backups and build logs are under
+`/root/akan-nye-backups/20261215-abandoned-bfb73fb`. Both services were active,
+the public home and New Year pages returned 200, and unauthenticated analytics
+returned 401. Verified the deployed asset and the signed-in Abandoned carts
+report at `/admin/ticket-sales?view=analytics`. No live orders, payments or
+guest messages were created for testing.
+
+To roll back, repoint `app/current` to the previous dashboard release above
+and restart `events-akanhyd.service`. Retain the live database and PIN key.
