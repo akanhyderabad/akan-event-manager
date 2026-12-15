@@ -6,3 +6,18 @@
 .sale-coupon-editor{scroll-margin-top:100px}.sale-coupons .sale-inline{flex-wrap:wrap}
 
 .sale-web-analytics .analytics-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.sale-web-analytics small{display:block;margin-top:8px;color:#625c63}.sale-web-analytics h3{font-size:18px;font-weight:700;margin-top:28px}.sale-web-analytics aside{line-height:1.6}.sale-web-analytics th[scope=row]{font-weight:500;white-space:nowrap}.sale-web-analytics .sale-inline{flex-wrap:wrap}@media(max-width:700px){.sale-web-analytics .analytics-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sale-web-analytics .sale-stats strong{font-size:21px}}
+
+.sale-abandoned { border-top: 1px solid #e5dfe2; margin: 24px 0; }
+.sale-abandoned .analytics-stats { margin: 16px 0; }
+.sale-abandoned .analytics-stats > div { background: #fbf7f9; overflow-wrap: anywhere; }
+.sale-abandoned .analytics-stats strong { color: #541d37; }
+.sale-abandoned .cart-empty { padding: 16px; border-radius: 10px; background: #f7f6f5; }
+.sale-abandoned .sale-table-wrap { margin: 8px 0 16px; }
+.sale-abandoned td, .sale-abandoned th[scope=row] { vertical-align: top; white-space: normal; min-width: 136px; }
+.sale-abandoned th[scope=row] { min-width: 185px; overflow-wrap: anywhere; }
+.sale-abandoned th a { display: block; margin-top: 4px; }
+.sale-abandoned td small { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .sale-abandoned .analytics-stats > div { padding: 12px; }
+  .sale-abandoned .analytics-stats strong { font-size: 18px; }
+}

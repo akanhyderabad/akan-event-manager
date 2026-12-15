@@ -262,7 +262,33 @@ the promotion to be published and Razorpay mode to be live.
 are accepted. Requests have transient rate limits; tracking errors never block
 checkout. No payment amount or booking success is accepted from the browser.
 `GET /api/ticket-sales/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD` requires active
-staff with ticket-sales access and returns uncached aggregates (maximum 366 days).
+staff with ticket-sales access and returns uncached aggregates and unpaid
+checkout details (maximum 366 days).
+
+### Abandoned carts
+
+Within **New Year Ticket Sales → Analytics**, the date filter applies to the
+cart opening for anonymous visits and the latest Pay submission for contacts.
+
+- Cart only counts New Year cart opens at least 30 minutes old with no checkout
+  on that page load, even if checkout happened after midnight. A later checkout
+  removes that visit from the count. Page reloads can count separately.
+- The guest list uses only existing live orders created by valid Pay submissions.
+  No new personal information is collected on the public site. Never subtract
+  paid bookings from visits to estimate how many guests can be identified.
+- Group attempts by event and phone across all dates. Ignore test attempts and
+  exclude groups with an active hold, capture, refund or payment under review.
+  The latest expired attempt contributes its package selection, guest count and
+  discounted final total once. An order without a gateway order ID is labelled
+  “Payment did not start”. Refresh to pick up new submissions or late payments.
+- The list shows the submitted name, phone, email, booking ID and attempt time.
+  Search runs locally. No reminders are triggered. Unpaid value is separate
+  from collections and does not represent booked revenue.
+
+This dashboard-only report reads existing order and visit rows without
+changing the checkout, schema or public tracking payload.
+
+### Payment and visit history
 
 Paid bookings come from `ticket_sale_orders`, by `paid_at`, with confirmed or
 refunded live status. Gross collections use stored final totals after discounts;

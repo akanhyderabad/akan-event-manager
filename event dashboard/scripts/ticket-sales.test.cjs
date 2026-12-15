@@ -505,14 +505,84 @@ test('analytics uses India dates and verified live discounted totals; excludes u
   assert.throws(() => analytics.webAnalytics('2024-01-01', '2026-12-31'));
   assert.throws(() => analytics.webAnalytics('2026-12-31', '2027-01-01'));
 });
+test('cart-only visits allow 30 minutes and exclude same-visit checkout across India midnight', t => {
+  const f = fixture(t); f.config.RAZORPAY_MODE = 'live';
+  const analytics = f.load('lib/ticket-web-analytics.ts');
+  f.state.now = Date.parse('2026-12-30T23:50:00+05:30');
+  const report = () => analytics.webAnalytics('2026-12-30', '2026-12-30');
+  const cart = { visitId: randomUUID(), page: 'new-year', kind: 'cart_open' };
+  analytics.recordWebVisit(cart); analytics.recordWebVisit(cart);
+  analytics.recordWebVisit({ ...cart, visitId: randomUUID() });
+  assert.equal(report().cartOnlyVisits, 0);
+  f.state.now += 30 * 60000;
+  assert.equal(report().cartOnlyVisits, 2);
+  analytics.recordWebVisit({ ...cart, kind: 'checkout_open' });
+  assert.equal(report().cartOnlyVisits, 1);
+  assert.equal(report().abandoned.length, 0);
+  assert.equal(JSON.stringify(report()).includes(cart.visitId), false);
+});
+
+test('abandoned carts show only expired live Pay submissions, grouped by latest attempt and rechecked after a late capture', t => {
+  const f = fixture(t); const analytics = f.load('lib/ticket-web-analytics.ts');
+  f.state.now = Date.parse('2026-12-30T23:25:00+05:30');
+  f.pending({ ...f.input(), phone: '+12025550110' }); // test checkout
+  Object.assign(f.config, { RAZORPAY_MODE: 'live', RAZORPAY_KEY_ID: 'rzp_live_synthetic' });
+  const first = f.pending();
+  const report = (day = '2026-12-30') => analytics.webAnalytics(day, day).abandoned;
+  assert.equal(report().length, 0);
+  f.state.now = first.expires_at;
+  assert.equal(report()[0].id, first.id);
+  assert.equal(f.sales.saleOrder(first.id).status, 'pending'); // reports never mutate holds
+  f.state.now = Date.parse('2026-12-31T00:00:00+05:30');
+  const retry = f.pending({ ...f.input([{ productId: 'b-table', quantity: 1 }]), name: 'Retry Guest' });
+  assert.equal(report().length, 0); // a later live hold, even outside the range
+  f.state.now = retry.expires_at;
+  assert.equal(report().length, 0); // latest submission falls on the 31st
+  const carts = report('2026-12-31');
+  assert.equal(carts.length, 1);
+  assert.deepEqual(carts[0], { id: retry.id, name: 'Retry Guest', phone: retry.phone, email: retry.email,
+    submittedAt: retry.created_at, pax: 6, attempts: 2, totalPaise: retry.total_paise,
+    paymentStarted: true, items: [{ name: 'B Table', quantity: 1 }] });
+  f.sales.captureSale(f.payment(first), 'synthetic');
+  assert.equal(report('2026-12-31').length, 0);
+  assert.equal(report().length, 0);
+});
+
+test('abandonment excludes every paid outcome and active retry, and distinguishes gateway startup failures', t => {
+  const f = fixture(t); const analytics = f.load('lib/ticket-web-analytics.ts');
+  Object.assign(f.config, { RAZORPAY_MODE: 'live', RAZORPAY_KEY_ID: 'rzp_live_synthetic' });
+  for (const [index, status] of ['attention', 'refunded', 'confirmed'].entries()) {
+    const input = { ...f.input(), phone: '+1202555011' + index };
+    const other = f.pending(input);
+    f.db.prepare('UPDATE ticket_sale_orders SET status = ?, paid_at = ? WHERE id = ?').run(status, f.state.now, other.id);
+    f.pending({ ...input, requestKey: randomUUID() });
+  }
+  const failed = f.sales.reserveSale(f.input()).order;
+  f.sales.releaseUnstartedSale(failed.id);
+  f.state.now += 16 * 60000;
+  const { abandoned, totals } = analytics.webAnalytics();
+  assert.equal(abandoned.length, 1);
+  assert.equal(abandoned[0].id, failed.id);
+  assert.equal(abandoned[0].paymentStarted, false);
+  assert.equal(totals.paidBookings, 2);
+  assert.equal(f.state.requests.length, 0);
+});
+
 test('analytics reports require active ticket-sales access and disable caching', async t => {
   const f = fixture(t); const route = f.load('app/api/ticket-sales/analytics/route.ts');
   const req = new Request('https://events.akanhyd.com/api/ticket-sales/analytics?from=2026-12-31&to=2026-12-31');
+  Object.assign(f.config, { RAZORPAY_MODE: 'live', RAZORPAY_KEY_ID: 'rzp_live_synthetic' });
+  const order = f.pending(); f.state.now = order.expires_at;
   f.state.role = null; assert.equal((await route.GET(req)).status, 401);
   f.state.role = 'captain'; assert.equal((await route.GET(req)).status, 403);
   f.state.role = 'host'; f.state.active = false; assert.equal((await route.GET(req)).status, 403);
   f.state.active = true; const response = await route.GET(req);
-  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store'); assert.equal((await response.json()).ok, true);
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+  const data = await response.json();
+  assert.equal(data.ok, true); assert.equal(data.abandoned[0].phone, order.phone);
+  for (const secret of [order.access_token, order.request_key, order.gateway_order_id, order.key_id]) {
+    assert.equal(JSON.stringify(data).includes(secret), false);
+  }
 });
 test('visit ingestion bounds payloads, rejects cross-site input and rate limits without altering orders', async t => {
   const f = fixture(t); f.config.RAZORPAY_MODE = 'live'; const route = f.load('app/api/ticket-sales/track/route.ts');
